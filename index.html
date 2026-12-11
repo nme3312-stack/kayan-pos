@@ -1,0 +1,3473 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kayan — Point de vente</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --paper:#F6F4EF;
+  --paper-dim:#EDE9E0;
+  --ink:#21242B;
+  --ink-soft:#565C66;
+  --steel:#4C5B6B;
+  --steel-dark:#333C46;
+  --signal:#E2571C;
+  --signal-dark:#C2440F;
+  --ok:#2F8F5B;
+  --ok-bg:#E4F3EA;
+  --warn:#C93B3B;
+  --warn-bg:#FBE7E5;
+  --line:#D9D3C6;
+  --radius:10px;
+  --shadow:0 2px 10px rgba(33,36,43,0.08);
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;height:100%;}
+body{
+  font-family:'Inter',sans-serif;
+  background:var(--paper);
+  color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,.display{
+  font-family:'Oswald',sans-serif;
+  text-transform:uppercase;
+  letter-spacing:0.03em;
+  font-weight:600;
+}
+.mono{font-family:'IBM Plex Mono',monospace;}
+button{font-family:inherit;cursor:pointer;border:none;}
+input,select{font-family:inherit;}
+
+
+/* ---------- SUIVI DE COMMANDE (page publique client) ---------- */
+body.track-mode #loginScreen, body.track-mode #app, body.track-mode .overlay{display:none !important;}
+#trackScreen{display:none;min-height:100vh;padding:24px 16px 40px;
+  background:repeating-linear-gradient(135deg, rgba(76,91,107,0.04) 0 2px, transparent 2px 14px), var(--steel-dark);}
+body.track-mode #trackScreen{display:block;}
+.track-card{max-width:440px;margin:0 auto;background:var(--paper);border-radius:var(--radius);
+  border-top:6px solid var(--signal);box-shadow:0 20px 50px rgba(0,0,0,.35);padding:26px 24px 24px;}
+.track-store{text-align:center;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px;}
+.track-store img{max-width:70px;max-height:70px;display:block;margin:0 auto 8px;}
+.track-store .display{font-size:19px;}
+.track-store .meta{font-size:12px;color:var(--ink-soft);margin-top:3px;}
+.track-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+.track-head .lbl{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.1em;color:var(--ink-soft);text-transform:uppercase;}
+.track-head .num{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:15px;}
+.track-live{font-size:11px;color:var(--ok);display:flex;align-items:center;gap:5px;margin-bottom:14px;font-family:'IBM Plex Mono',monospace;}
+.track-live i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;animation:trackPulse 1.6s infinite;}
+@keyframes trackPulse{0%{box-shadow:0 0 0 0 rgba(47,143,91,.5);}70%{box-shadow:0 0 0 8px rgba(47,143,91,0);}100%{box-shadow:0 0 0 0 rgba(47,143,91,0);}}
+.track-now{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:18px;text-align:center;}
+.track-now .fr{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.04em;font-size:20px;color:var(--signal-dark);}
+.track-now.done .fr{color:var(--ok);}
+.track-now .ar{font-family:'Cairo',sans-serif;font-size:17px;font-weight:600;margin-top:2px;direction:rtl;}
+.track-steps{list-style:none;margin:0 0 6px;padding:0;position:relative;}
+.track-step{display:flex;gap:14px;position:relative;padding-bottom:20px;}
+.track-step:last-child{padding-bottom:0;}
+.track-step::before{content:"";position:absolute;left:13px;top:28px;bottom:-2px;width:2px;background:var(--line);}
+.track-step:last-child::before{display:none;}
+.track-step.done::before{background:var(--ok);}
+.track-dot{width:28px;height:28px;border-radius:50%;flex-shrink:0;border:2px solid var(--line);background:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff;z-index:1;}
+.track-step.done .track-dot{background:var(--ok);border-color:var(--ok);}
+.track-step.current .track-dot{background:var(--signal);border-color:var(--signal);animation:trackPulse2 1.6s infinite;}
+@keyframes trackPulse2{0%{box-shadow:0 0 0 0 rgba(226,87,28,.5);}70%{box-shadow:0 0 0 9px rgba(226,87,28,0);}100%{box-shadow:0 0 0 0 rgba(226,87,28,0);}}
+.track-txt .fr{font-size:14px;font-weight:600;color:var(--ink-soft);}
+.track-txt .ar{font-family:'Cairo',sans-serif;font-size:13px;color:var(--ink-soft);direction:rtl;text-align:left;}
+.track-txt .at{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);margin-top:2px;}
+.track-step.done .track-txt .fr, .track-step.current .track-txt .fr{color:var(--ink);}
+.track-step.current .track-txt .fr{color:var(--signal-dark);}
+.track-items{margin-top:20px;border-top:1px dashed var(--ink);padding-top:12px;}
+.track-items h4{margin:0 0 8px;font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.1em;color:var(--ink-soft);text-transform:uppercase;font-weight:500;}
+.track-items .it{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:4px 0;border-bottom:1px dashed var(--line);}
+.track-foot{margin-top:18px;text-align:center;font-size:12px;color:var(--ink-soft);line-height:1.6;}
+.track-foot .ar{font-family:'Cairo',sans-serif;direction:rtl;}
+.track-msg{text-align:center;padding:26px 8px;color:var(--ink-soft);font-size:14px;line-height:1.6;}
+.track-msg .ar{font-family:'Cairo',sans-serif;direction:rtl;font-size:15px;}
+.inv-track{text-align:center;margin-top:14px;padding-top:10px;border-top:1px dashed var(--ink);}
+.inv-track img{width:88px;height:88px;display:block;margin:0 auto 4px;image-rendering:pixelated;}
+.inv-track .t{font-size:10.5px;color:var(--ink-soft);line-height:1.45;}
+.status-sel{padding:5px 6px;border:1px solid var(--line);border-radius:6px;font-size:12px;background:#fff;font-family:inherit;}
+.status-sel.s-received{border-color:#9aa4ae;} .status-sel.s-preparing{border-color:var(--signal);color:var(--signal-dark);}
+.status-sel.s-ready{border-color:#2d6fb3;color:#2d6fb3;} .status-sel.s-done{border-color:var(--ok);color:var(--ok);}
+
+
+
+/* ---------- QUANTITÉ / CLAVIER / CODE FACTURE ---------- */
+.kb-active{outline:2px solid var(--signal);outline-offset:-2px;background:var(--paper-dim);}
+.prod-tile.kb-active{box-shadow:var(--shadow);border-color:var(--signal);}
+.qv-input{width:48px;padding:2px 4px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:12.5px;border:1px solid var(--line);border-radius:5px;background:#fff;color:var(--ink);-moz-appearance:textfield;}
+.qv-input::-webkit-outer-spin-button,.qv-input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+.qv-input:focus{outline:2px solid var(--signal);border-color:var(--signal);}
+.qp-name{font-weight:600;font-size:16px;line-height:1.3;}
+.qp-meta{font-size:12px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;margin:4px 0 14px;}
+.qp-input{width:100%;font-size:34px;text-align:center;font-family:'IBM Plex Mono',monospace;padding:10px;border:2px solid var(--steel);border-radius:10px;background:#fff;color:var(--ink);}
+.qp-input:focus{outline:none;border-color:var(--signal);}
+.qp-quick{display:flex;gap:8px;margin-top:12px;}
+.qp-quick button{flex:1;padding:10px 0;border-radius:8px;background:var(--paper-dim);color:var(--ink);font-weight:600;font-family:'IBM Plex Mono',monospace;font-size:14px;}
+.qp-quick button:hover{background:var(--line);}
+.qp-warn{min-height:18px;margin-top:10px;font-size:12px;color:var(--warn);font-weight:600;}
+.qp-toggle{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-soft);margin:-6px 0 12px 2px;font-family:'IBM Plex Mono',monospace;cursor:pointer;}
+.inv-code{text-align:center;margin-top:12px;padding-top:10px;border-top:1px dashed var(--ink);}
+.inv-code img{max-width:100%;height:auto;display:block;margin:0 auto 3px;}
+.inv-code .t{font-size:10.5px;color:var(--ink-soft);line-height:1.45;}
+
+/* ---------- ÉCRAN TV (affichage des commandes dans le magasin) ---------- */
+.navlink{display:flex;align-items:center;gap:12px;padding:13px 20px;color:#C7CDD4;font-size:13.5px;letter-spacing:.02em;cursor:pointer;
+  border-left:3px solid transparent;text-transform:uppercase;font-family:'Oswald',sans-serif;font-weight:500;}
+.navlink:hover{background:rgba(255,255,255,0.05);color:#fff;}
+.navlink .ico{width:18px;text-align:center;font-size:15px;}
+#tvScreen{display:none;position:fixed;inset:0;z-index:9999;background:#14181d;color:#fff;flex-direction:column;padding:2.2vh 2.4vw;overflow:hidden;}
+#tvScreen.active{display:flex;}
+.tv-head{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-bottom:1.6vh;border-bottom:2px solid rgba(255,255,255,.14);margin-bottom:2vh;}
+.tv-brand{display:flex;align-items:center;gap:16px;min-width:0;}
+.tv-brand img{height:7vh;max-width:14vw;object-fit:contain;background:#fff;border-radius:8px;padding:4px;}
+.tv-brand .n{font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.04em;font-size:clamp(22px,4vh,44px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.tv-title{font-family:'Oswald',sans-serif;text-transform:uppercase;font-size:clamp(16px,2.6vh,28px);color:#A9B4BE;letter-spacing:.08em;text-align:center;}
+.tv-title .ar{font-family:'Cairo',sans-serif;text-transform:none;letter-spacing:0;display:block;font-size:.9em;}
+.tv-clock{font-family:'IBM Plex Mono',monospace;font-size:clamp(20px,3.6vh,38px);text-align:right;white-space:nowrap;}
+.tv-close{position:absolute;top:6px;right:10px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:18px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.25;border:none;}
+.tv-close:hover{opacity:1;}
+.tv-cols{flex:1;display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:1.6vw;min-height:0;}
+.tv-col{background:rgba(255,255,255,.04);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;border-top:6px solid #6b7785;}
+.tv-col.preparing{border-top-color:var(--signal);}
+.tv-col.ready{border-top-color:#2fbf71;background:rgba(47,191,113,.08);}
+.tv-col h2{margin:0;padding:1.6vh 1.2vw;font-size:clamp(18px,3.2vh,34px);display:flex;flex-direction:column;line-height:1.15;}
+.tv-col h2 .ar{font-family:'Cairo',sans-serif;text-transform:none;letter-spacing:0;font-weight:600;font-size:.82em;color:#C7CDD4;}
+.tv-col.ready h2{color:#5fe19a;}
+.tv-list{flex:1;padding:0 1vw 1.4vh;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13vw),1fr));gap:1.2vh 1vw;align-content:start;overflow:hidden;}
+.tv-card{background:#262d36;border-radius:12px;padding:1.4vh .6vw;text-align:center;font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:clamp(28px,7vh,84px);line-height:1.1;}
+.tv-col.preparing .tv-card{background:#3a2a22;color:#ffb089;}
+.tv-col.ready .tv-card{background:#1d6b43;color:#fff;animation:tvFlash 1.4s ease-in-out infinite;}
+@keyframes tvFlash{0%,100%{box-shadow:0 0 0 0 rgba(95,225,154,.0);}50%{box-shadow:0 0 0 .8vh rgba(95,225,154,.45);}}
+.tv-card.new{outline:4px solid #fff;}
+.tv-empty{padding:3vh 1vw;color:#6b7785;text-align:center;font-size:clamp(14px,2.2vh,22px);grid-column:1/-1;}
+.tv-more{grid-column:1/-1;text-align:center;color:#A9B4BE;font-size:clamp(14px,2.2vh,22px);}
+@media (max-width:900px){.tv-cols{grid-template-columns:1fr;overflow:auto;}.tv-list{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));}.tv-card{font-size:30px;}}
+
+/* ---------- LOGIN ---------- */
+#loginScreen{
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:
+    repeating-linear-gradient(135deg, rgba(76,91,107,0.04) 0 2px, transparent 2px 14px),
+    var(--steel-dark);
+}
+.login-card{
+  background:var(--paper);
+  width:360px;
+  max-width:90vw;
+  padding:36px 32px 30px;
+  border-radius:var(--radius);
+  box-shadow:0 20px 50px rgba(0,0,0,0.35);
+  position:relative;
+  border-top:6px solid var(--signal);
+}
+.login-eyebrow{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:11px;
+  letter-spacing:0.15em;
+  color:var(--ink-soft);
+  text-transform:uppercase;
+}
+.login-card h1{font-size:22px;margin:4px 0 2px;color:var(--ink);}
+.login-card .sub{color:var(--ink-soft);font-size:13px;margin-bottom:22px;}
+.code-dots{display:flex;gap:10px;margin:18px 0;}
+.code-dot{
+  flex:1;height:46px;border:2px solid var(--line);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'IBM Plex Mono',monospace;font-size:22px;background:#fff;
+  transition:border-color .15s;
+}
+.code-dot.filled{border-color:var(--signal);color:var(--signal-dark);}
+#loginInput{position:absolute;opacity:0;pointer-events:none;}
+.login-error{color:var(--warn);font-size:13px;min-height:18px;margin-top:2px;text-align:center;}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;}
+.keypad button{
+  padding:14px 0;background:#fff;border:1px solid var(--line);border-radius:8px;
+  font-family:'IBM Plex Mono',monospace;font-size:18px;color:var(--ink);
+}
+.keypad button:active{background:var(--paper-dim);}
+.keypad button.wide{grid-column:span 1;font-size:13px;color:var(--ink-soft);}
+
+/* ---------- APP SHELL ---------- */
+#app{display:none;min-height:100vh;}
+.shell{display:flex;min-height:100vh;}
+.sidebar{
+  width:220px;flex-shrink:0;background:var(--steel-dark);color:#fff;
+  display:flex;flex-direction:column;padding:22px 0;
+}
+.brand{padding:0 20px 22px;border-bottom:1px solid rgba(255,255,255,0.1);margin-bottom:14px;}
+.brand .display{color:#fff;font-size:16px;line-height:1.25;}
+.brand .tag{font-family:'IBM Plex Mono',monospace;font-size:10px;color:#A9B4BE;letter-spacing:.12em;margin-top:4px;}
+.navitem{
+  display:flex;align-items:center;gap:12px;padding:13px 20px;color:#C7CDD4;
+  font-size:13.5px;letter-spacing:.02em;cursor:pointer;border-left:3px solid transparent;
+  text-transform:uppercase;font-family:'Oswald',sans-serif;font-weight:500;
+}
+.navitem:hover{background:rgba(255,255,255,0.05);color:#fff;}
+.navitem.active{background:rgba(226,87,28,0.15);color:#fff;border-left-color:var(--signal);}
+.navitem .ico{width:18px;text-align:center;font-size:15px;}
+.sidebar-foot{margin-top:auto;padding:16px 20px 0;border-top:1px solid rgba(255,255,255,0.1);}
+.sidebar-foot button{
+  background:transparent;color:#A9B4BE;font-size:12px;border:1px solid rgba(255,255,255,0.15);
+  padding:8px 10px;border-radius:6px;width:100%;
+}
+.sidebar-foot button:hover{color:#fff;border-color:#fff;}
+
+.main{flex:1;padding:26px 32px 40px;overflow-y:auto;height:100vh;}
+.topbar{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:22px;}
+.topbar h2{font-size:22px;margin:0;}
+.topbar .clock{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink-soft);}
+
+.panel{display:none;}
+.panel.active{display:block;}
+
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);}
+.card-pad{padding:20px;}
+
+/* ---------- CAISSE ---------- */
+.caisse-grid{display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start;}
+.scan-row{display:flex;gap:10px;margin-bottom:14px;}
+.scan-row input{
+  flex:1;padding:14px 16px;border:2px solid var(--steel);border-radius:8px;font-size:15px;
+  font-family:'IBM Plex Mono',monospace;background:#fff;
+}
+.scan-row input:focus{outline:none;border-color:var(--signal);}
+.scan-hint{font-size:11px;color:var(--ink-soft);margin:-8px 0 14px 2px;font-family:'IBM Plex Mono',monospace;}
+.search-results{max-height:230px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;background:#fff;}
+.search-results:empty{display:none;}
+.sr-item{padding:10px 14px;display:flex;justify-content:space-between;border-bottom:1px solid var(--paper-dim);font-size:13.5px;}
+.sr-item:last-child{border-bottom:none;}
+.sr-item:hover{background:var(--paper-dim);cursor:pointer;}
+.sr-item .nm{font-weight:500;}
+.sr-item .meta{color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;font-size:12px;}
+
+.grid-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}
+.prod-tile{
+  background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;cursor:pointer;
+  transition:box-shadow .12s,transform .12s;
+}
+.prod-tile:hover{box-shadow:var(--shadow);transform:translateY(-1px);border-color:var(--steel);}
+.prod-tile .nm{font-size:13px;font-weight:600;margin-bottom:6px;line-height:1.25;}
+.prod-tile .cat{font-size:10px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.05em;font-family:'IBM Plex Mono',monospace;}
+.prod-tile .pr{font-family:'IBM Plex Mono',monospace;color:var(--signal-dark);font-weight:600;margin-top:8px;font-size:14px;}
+.prod-tile .stk{font-size:10.5px;color:var(--ink-soft);margin-top:2px;}
+.prod-tile .stk.low{color:var(--warn);font-weight:600;}
+
+/* ticket / cart */
+.ticket{
+  background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  position:relative;overflow:hidden;
+}
+.ticket::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:8px;
+  background-image:radial-gradient(circle at 8px 0, transparent 6px, #fff 7px);
+  background-size:16px 8px;background-repeat:repeat-x;background-position:0 -4px;
+}
+.ticket-head{padding:18px 18px 10px;border-bottom:1px dashed var(--line);}
+.ticket-head .display{font-size:15px;}
+.ticket-head .sub{font-size:11px;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;margin-top:2px;}
+.ticket-body{padding:12px 18px;max-height:260px;overflow-y:auto;}
+.tline{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--paper-dim);font-size:13px;}
+.tline:last-child{border-bottom:none;}
+.tline .desc .n{cursor:pointer;}
+.tline.sel{background:#fff6d6;outline:2px solid #e0a800;outline-offset:-2px;border-radius:6px;padding-left:6px;padding-right:6px;}
+.tline.sel .n::after{content:' ✎ *';color:#b07d00;font-weight:700;font-size:11px;}
+.tline .desc{flex:1;}
+.tline .desc .n{font-weight:500;}
+.tline .desc .q{color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;font-size:11.5px;}
+.tline .amt{font-family:'IBM Plex Mono',monospace;font-weight:600;white-space:nowrap;}
+.tline .rm{color:var(--warn);cursor:pointer;font-size:15px;margin-left:8px;}
+.ticket-empty{padding:30px 18px;text-align:center;color:var(--ink-soft);font-size:12.5px;}
+.ticket-foot{padding:14px 18px 20px;border-top:1px dashed var(--line);}
+.trow{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;}
+.trow.total{font-size:19px;font-family:'IBM Plex Mono',monospace;font-weight:700;margin-top:6px;color:var(--ink);}
+
+.client-pick{padding:14px 18px 0;}
+.client-pick label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+.client-box{
+  border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin-top:5px;
+  display:flex;justify-content:space-between;align-items:center;font-size:13px;background:var(--paper-dim);
+}
+.client-box .x{color:var(--warn);cursor:pointer;font-weight:600;}
+.client-search-wrap{position:relative;}
+.client-dd{
+  position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid var(--line);
+  border-radius:8px;box-shadow:var(--shadow);max-height:180px;overflow-y:auto;z-index:5;margin-top:4px;
+}
+.client-dd-item{padding:9px 12px;font-size:13px;border-bottom:1px solid var(--paper-dim);cursor:pointer;}
+.client-dd-item:hover{background:var(--paper-dim);}
+.client-dd-item .bal{font-family:'IBM Plex Mono',monospace;font-size:11px;}
+.client-dd-item .bal.debt{color:var(--warn);}
+
+.inv-pick-item{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--paper-dim);
+  font-size:12.5px;cursor:pointer;
+}
+.inv-pick-item:last-child{border-bottom:none;}
+.inv-pick-item:hover{background:var(--paper-dim);}
+.inv-pick-item.selected{background:#FCEFE8;}
+.inv-pick-item input{margin:0;flex-shrink:0;}
+.inv-pick-item .ipi-main{flex:1;}
+.inv-pick-item .ipi-main .d{color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;font-size:11px;}
+.inv-pick-item .ipi-rem{font-family:'IBM Plex Mono',monospace;font-weight:600;color:var(--warn);white-space:nowrap;}
+
+.pay-row{padding:12px 18px 0;}
+.pay-row input{
+  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:7px;font-size:14px;
+  font-family:'IBM Plex Mono',monospace;
+}
+.pay-summary{padding:10px 18px 4px;font-size:13px;}
+.pay-summary .trow.reste{color:var(--warn);font-weight:600;}
+.pay-summary .trow.rendu{color:var(--ok);font-weight:600;}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:11px 18px;border-radius:8px;font-size:13.5px;font-weight:600;
+  font-family:'Oswald',sans-serif;text-transform:uppercase;letter-spacing:.03em;
+}
+.btn-primary{background:var(--signal);color:#fff;}
+.btn-primary:hover{background:var(--signal-dark);}
+.btn-primary:disabled{background:#D9D3C6;color:#9a9488;cursor:not-allowed;}
+.btn-steel{background:var(--steel);color:#fff;}
+.btn-steel:hover{background:var(--steel-dark);}
+.btn-ghost{background:#fff;border:1px solid var(--line);color:var(--ink);}
+.btn-ghost:hover{border-color:var(--steel);}
+.btn-danger{background:var(--warn-bg);color:var(--warn);}
+.btn-block{width:100%;}
+.btn-sm{padding:7px 12px;font-size:11.5px;}
+
+.finalize-wrap{padding:16px 18px 20px;}
+.pay-method-btn{opacity:0.6;}
+.ot-row{padding:12px 18px 0;}
+.ot-row label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+.ot-btns{display:flex;gap:8px;margin-top:6px;}
+.ot-btn{flex:1;padding:10px 8px;border:2px solid var(--line);border-radius:9px;background:#fff;cursor:pointer;text-align:center;font-size:12.5px;font-weight:600;line-height:1.3;opacity:.7;}
+.ot-btn small{display:block;font-weight:400;font-size:10.5px;color:var(--ink-soft);margin-top:2px;}
+.ot-btn.sel{opacity:1;border-color:var(--steel);background:var(--steel);color:#fff;}
+.ot-btn.sel small{color:#dfe7ee;}
+.ot-btn.sel.wait{border-color:#e0a800;background:#e0a800;color:#2b2100;}
+.ot-btn.sel.wait small{color:#5c4600;}
+#pendingStrip{display:none;margin-bottom:10px;padding:8px 10px;background:#fff6d6;border:1px solid #e0a800;border-radius:9px;font-size:12px;}
+#pendingStrip .ttl{font-weight:700;margin-bottom:6px;color:#7a5a00;}
+#pendingStrip .chip{display:inline-block;margin:2px 4px 2px 0;padding:4px 9px;background:#fff;border:1px solid #e0a800;border-radius:16px;cursor:pointer;font-family:'IBM Plex Mono',monospace;font-size:11.5px;}
+#pendingStrip .chip:hover{background:#ffe9a0;}
+.pay-method-btn.selected{opacity:1;background:var(--steel);color:#fff;border-color:var(--steel);}
+.qty-ctrl{display:flex;align-items:center;gap:6px;}
+.qty-ctrl button{width:22px;height:22px;border-radius:5px;background:var(--paper-dim);color:var(--ink);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;}
+.qty-ctrl button:hover{background:var(--line);}
+.qty-ctrl .qv{min-width:18px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:12.5px;}
+.loyalty-card{
+  width:340px;border-radius:14px;padding:22px 24px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,var(--steel-dark),var(--steel));color:#fff;margin:0 auto;
+}
+.loyalty-card .lc-top{display:flex;justify-content:space-between;align-items:flex-start;}
+.loyalty-card .lc-logo{width:46px;height:46px;border-radius:8px;background:#fff;object-fit:contain;padding:4px;}
+.loyalty-card .lc-brand{font-family:'Oswald',sans-serif;text-transform:uppercase;font-size:13px;letter-spacing:.04em;text-align:right;}
+.loyalty-card .lc-title{font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.18em;color:#D8DEE4;margin-top:22px;text-transform:uppercase;}
+.loyalty-card .lc-name{font-family:'Oswald',sans-serif;font-size:19px;margin-top:4px;text-transform:uppercase;}
+.loyalty-card .lc-code{font-family:'IBM Plex Mono',monospace;font-size:16px;letter-spacing:.12em;margin-top:16px;color:#fff;}
+.loyalty-card .lc-points{margin-top:10px;background:rgba(255,255,255,0.12);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;}
+.loyalty-card .lc-points .lbl{font-family:'IBM Plex Mono',monospace;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#D8DEE4;}
+.loyalty-card .lc-points .v{font-family:'Oswald',sans-serif;font-size:18px;font-weight:700;}
+.loyalty-card .lc-barcode{background:#fff;border-radius:6px;padding:8px 6px 4px;margin-top:14px;text-align:center;}
+.loyalty-card .lc-barcode svg{width:100%;height:auto;}
+.loyalty-card .lc-foot{font-size:10px;color:#C7CDD4;margin-top:10px;font-family:'IBM Plex Mono',monospace;}
+/* ---------- TABLES (produits / clients) ---------- */
+.toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:12px;}
+.toolbar input[type=text]{
+  padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-size:13.5px;width:280px;
+}
+table{width:100%;border-collapse:collapse;font-size:13.5px;}
+thead th{
+  text-align:left;padding:10px 14px;background:var(--paper-dim);color:var(--ink-soft);
+  font-family:'IBM Plex Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:.05em;
+  border-bottom:1px solid var(--line);
+}
+tbody td{padding:11px 14px;border-bottom:1px solid var(--paper-dim);}
+tbody tr:hover{background:#FBFAF7;}
+.pill{padding:3px 9px;border-radius:20px;font-size:11px;font-family:'IBM Plex Mono',monospace;font-weight:600;}
+.pill.ok{background:var(--ok-bg);color:var(--ok);}
+.pill.warn{background:var(--warn-bg);color:var(--warn);}
+.row-actions{display:flex;gap:6px;}
+.icon-btn{
+  width:28px;height:28px;border-radius:6px;background:var(--paper-dim);display:flex;
+  align-items:center;justify-content:center;font-size:13px;color:var(--ink-soft);
+}
+.icon-btn:hover{background:var(--line);color:var(--ink);}
+
+/* ---------- STATS ---------- */
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px;}
+.stat-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);}
+.stat-card .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;}
+.stat-card .val{font-family:'Oswald',sans-serif;font-size:26px;font-weight:600;margin-top:6px;color:var(--ink);}
+.stat-card .val.accent{color:var(--signal-dark);}
+.bars{display:flex;flex-direction:column;gap:10px;}
+.bar-row{display:flex;align-items:center;gap:12px;}
+.bar-row .nm{width:170px;font-size:12.5px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bar-track{flex:1;height:16px;background:var(--paper-dim);border-radius:4px;overflow:hidden;}
+.bar-fill{height:100%;background:linear-gradient(90deg,var(--signal),var(--signal-dark));}
+.bar-val{width:70px;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink-soft);}
+
+/* ---------- MODALS ---------- */
+.overlay{
+  display:none;position:fixed;inset:0;background:rgba(33,36,43,0.55);z-index:50;
+  align-items:center;justify-content:center;padding:20px;
+}
+.overlay.active{display:flex;}
+.modal{
+  background:var(--paper);border-radius:var(--radius);width:440px;max-width:100%;
+  max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.3);
+}
+.modal-head{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;}
+.modal-head h3{margin:0;font-size:16px;}
+.modal-head .close{font-size:20px;color:var(--ink-soft);cursor:pointer;}
+.modal-body{padding:20px 22px;}
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin-bottom:5px;font-family:'IBM Plex Mono',monospace;}
+.field input,.field select{
+  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:7px;font-size:13.5px;background:#fff;
+}
+.field-row{display:flex;gap:12px;}
+.field-row .field{flex:1;}
+.modal-foot{padding:16px 22px 20px;display:flex;gap:10px;justify-content:flex-end;border-top:1px solid var(--line);}
+
+/* invoice print */
+#invoiceModal .modal{width:400px;}
+.invoice-paper{padding:20px 22px;}
+.inv-store{text-align:center;border-bottom:2px solid var(--ink);padding-bottom:12px;margin-bottom:12px;}
+.inv-store .display{font-size:18px;}
+.inv-store .meta{font-size:11px;color:var(--ink-soft);margin-top:4px;font-family:'IBM Plex Mono',monospace;}
+.inv-meta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-soft);margin-bottom:10px;font-family:'IBM Plex Mono',monospace;}
+.inv-table{width:100%;font-size:12.5px;border-collapse:collapse;}
+.inv-table th{text-align:left;border-bottom:1px solid var(--ink);padding:5px 2px;font-size:10.5px;text-transform:uppercase;}
+.inv-table td{padding:6px 2px;border-bottom:1px dashed var(--line);}
+.inv-totals{margin-top:10px;border-top:1px dashed var(--ink);padding-top:8px;}
+.inv-totals .trow{font-size:12.5px;}
+.inv-totals .trow.grand{font-size:16px;font-weight:700;font-family:'IBM Plex Mono',monospace;}
+.inv-foot{text-align:center;margin-top:16px;font-size:11px;color:var(--ink-soft);}
+
+.toast{
+  position:fixed;bottom:24px;right:24px;background:var(--ink);color:#fff;padding:13px 18px;
+  border-radius:8px;font-size:13px;z-index:100;box-shadow:0 10px 30px rgba(0,0,0,0.25);
+  display:flex;align-items:center;gap:10px;opacity:0;transform:translateY(10px);transition:.2s;
+}
+.toast.show{opacity:1;transform:translateY(0);}
+.toast.err{background:var(--warn);}
+.toast.ok{background:var(--ok);}
+
+.empty-state{padding:40px 20px;text-align:center;color:var(--ink-soft);font-size:13px;}
+.badge-conn{
+  display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-soft);
+  font-family:'IBM Plex Mono',monospace;
+}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);}
+.dot.off{background:var(--warn);}
+
+@media print{
+  body *{visibility:hidden;}
+  #invoiceModal.active, #invoiceModal.active *{visibility:visible;}
+  #invoiceModal.active{position:fixed;inset:0;background:#fff;display:flex;align-items:flex-start;justify-content:center;padding:0;margin:0;}
+  #invoiceModal.active .modal{box-shadow:none;width:100%;max-width:148mm;}
+  #invoiceModal.active .modal-head,#invoiceModal.active .modal-foot,#invoiceModal.active .doc-type-bar{display:none !important;}
+
+  #loyaltyCardModal.active, #loyaltyCardModal.active *{visibility:visible;}
+  #loyaltyCardModal.active{position:fixed;inset:0;background:#fff;display:flex;align-items:center;justify-content:center;padding:0;margin:0;}
+  #loyaltyCardModal.active .modal{box-shadow:none;background:transparent;width:100%;max-width:400px;}
+  #loyaltyCardModal.active .modal-head,#loyaltyCardModal.active .modal-foot{display:none;}
+
+  #returnInvoiceModal.active, #returnInvoiceModal.active *{visibility:visible;}
+  #returnInvoiceModal.active{position:fixed;inset:0;background:#fff;display:flex;align-items:flex-start;justify-content:center;padding:0;margin:0;}
+  #returnInvoiceModal.active .modal{box-shadow:none;width:100%;max-width:148mm;}
+  #returnInvoiceModal.active .modal-head,#returnInvoiceModal.active .modal-foot,#returnInvoiceModal.active .ri-editbar,#returnInvoiceModal.active .doc-type-bar,#returnInvoiceModal.active .modal-hint,#returnHint{display:none !important;}
+
+  #statsPrintArea.printing, #statsPrintArea.printing *{visibility:visible;}
+  #statsPrintArea.printing{position:fixed;inset:0;background:#fff;padding:20mm;margin:0;}
+
+  @page{size:A5;margin:10mm;}
+}
+
+/* ---------- Scanner caméra (téléphone) ---------- */
+#camOverlay{position:fixed;inset:0;background:rgba(10,12,14,.96);z-index:9999;display:none;flex-direction:column;align-items:center;padding:14px;gap:10px;color:#fff;}
+#camOverlay.active{display:flex;}
+#camReader{width:100%;max-width:480px;border-radius:12px;overflow:hidden;background:#000;}
+#camLast{font-family:'IBM Plex Mono',monospace;font-size:15px;min-height:22px;color:#7ee2a0;}
+#camOverlay label{font-size:13px;display:flex;gap:8px;align-items:center;}
+#camOverlay .cam-top{width:100%;max-width:480px;display:flex;justify-content:space-between;align-items:center;font-weight:600;}
+.cat-bar{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;margin-bottom:2px;-webkit-overflow-scrolling:touch;}
+.cat-chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;font-family:inherit;color:var(--ink);}
+.cat-chip small{opacity:.6;margin-inline-start:4px;font-weight:500;}
+.cat-chip.active{background:var(--signal);border-color:var(--signal);color:#fff;}
+.cat-head{grid-column:1/-1;font-family:'Oswald',sans-serif;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--signal-dark);border-bottom:2px solid var(--line);padding:8px 2px 3px;margin-top:4px;}
+body.scan-mode #loginScreen, body.scan-mode #app, body.scan-mode .overlay, body.scan-mode #trackScreen, body.scan-mode #camOverlay{display:none !important;}
+#scanScreen{display:none;min-height:100vh;background:#14171a;color:#fff;flex-direction:column;align-items:center;gap:12px;padding:16px;font-family:'Inter',sans-serif;}
+body.scan-mode #scanScreen{display:flex;}
+#scanScreen h1{font-family:'Oswald',sans-serif;font-size:20px;letter-spacing:.04em;margin:4px 0 0;}
+#sReader{width:100%;max-width:480px;border-radius:12px;overflow:hidden;background:#000;min-height:40px;}
+#sStatus{font-size:14px;min-height:20px;}
+#sLog{list-style:none;padding:0;margin:0;width:100%;max-width:480px;font-family:'IBM Plex Mono',monospace;font-size:14px;color:#7ee2a0;}
+#sLog li{padding:5px 0;border-bottom:1px solid #2a2f34;}
+#pairQr{display:block;margin:0 auto 10px;width:220px;height:220px;image-rendering:pixelated;}
+</style>
+</head>
+<body>
+
+<!-- ===================== ÉCRAN TV ===================== -->
+<div id="tvScreen">
+  <button class="tv-close" id="tvCloseBtn" title="Fermer (Échap)">&times;</button>
+  <div class="tv-head">
+    <div class="tv-brand"><img id="tvLogo" alt="" style="display:none;"><div class="n" id="tvStoreName">Mon Magasin</div></div>
+    <div class="tv-title">Suivi des commandes<span class="ar">متابعة الطلبات</span></div>
+    <div class="tv-clock" id="tvClock"></div>
+  </div>
+  <div class="tv-cols">
+    <div class="tv-col received"><h2 class="display">Reçues<span class="ar">تم الاستلام</span></h2><div class="tv-list" id="tvListReceived"></div></div>
+    <div class="tv-col preparing"><h2 class="display">En préparation<span class="ar">قيد التحضير</span></h2><div class="tv-list" id="tvListPreparing"></div></div>
+    <div class="tv-col ready"><h2 class="display">Prêtes — à récupérer<span class="ar">جاهزة — تفضّلوا بالاستلام</span></h2><div class="tv-list" id="tvListReady"></div></div>
+  </div>
+</div>
+
+<!-- ===================== SUIVI COMMANDE (page publique, ouverte via QR) ===================== -->
+<div id="trackScreen">
+  <div class="track-card" id="trackCard"><div class="track-msg">Chargement…<div class="ar">جارٍ التحميل…</div></div></div>
+</div>
+
+<!-- ===================== LOGIN ===================== -->
+<div id="scanScreen">
+  <h1>📷 Scanner → Caisse · الماسح</h1>
+  <div id="sStatus">Prêt · جاهز</div>
+  <button class="btn btn-steel" id="sStart" style="padding:14px 22px;font-size:16px;">Démarrer la caméra · ابدأ المسح</button>
+  <div id="sReader"></div>
+  <ul id="sLog"></ul>
+</div>
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-eyebrow">Accès atelier</div>
+    <h1 id="loginStoreName">Mon Magasin</h1>
+    <div class="sub" id="loginSub">Connectez-vous pour ouvrir la caisse</div>
+    <div id="loginFormFields">
+      <div class="login-error" id="loginError"></div>
+      <form id="loginForm" autocomplete="off">
+        <div class="field"><label>Code magasin</label><input type="text" id="li_shop" autocomplete="organization" placeholder="ex : MB_shop" autocapitalize="off" spellcheck="false"></div>
+        <div class="field"><label>Nom d'utilisateur</label><input type="text" id="li_username" autocomplete="username" placeholder="ex : ahmed"></div>
+        <div class="field"><label>Mot de passe</label><input type="password" id="li_password" autocomplete="current-password" placeholder="••••••••"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn" style="margin-top:6px;">Se connecter</button>
+      </form>
+      <div style="font-size:12px;color:var(--muted,#8a8f98);margin-top:10px;text-align:center;">Identifiants fournis par votre administrateur</div>
+    </div>
+    <div id="licenseLockBox" style="display:none;background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:14px 16px;font-size:13px;line-height:1.5;"></div>
+  </div>
+</div>
+
+<!-- ===================== APP ===================== -->
+<div id="app" style="display:none;">
+  <div class="shell">
+    <div class="sidebar">
+      <div class="brand">
+        <div class="display" id="brandName">Mon Magasin</div>
+        <div class="tag">KAYAN · CAISSE</div>
+      </div>
+      <div class="navitem active" data-panel="caisse"><span class="ico">&#9679;</span> Caisse</div>
+      <div class="navitem" data-panel="produits" data-role="admin"><span class="ico">&#9632;</span> Produits</div>
+      <div class="navitem" data-panel="clients" data-role="admin"><span class="ico">&#9650;</span> Clients</div>
+      <div class="navitem" data-panel="factures"><span class="ico">&#128220;</span> Factures</div>
+      <div class="navitem" data-panel="stats" data-role="admin"><span class="ico">&#9733;</span> Statistiques</div>
+      <div class="navitem" data-panel="parametres" data-role="admin"><span class="ico">&#9881;</span> Paramètres</div>
+      <div class="navitem" data-panel="utilisateurs" data-role="admin"><span class="ico">&#128101;</span> Utilisateurs</div>
+      <div class="navlink" id="openTvBtn"><span class="ico">&#128250;</span> Écran TV</div>
+      <div class="sidebar-foot">
+        <div class="badge-conn" style="margin-bottom:10px;"><span class="dot" id="connDot"></span><span id="connLabel">Connexion...</span></div>
+        <div id="loggedUserLabel" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#A9B4BE;margin-bottom:8px;"></div>
+        <button id="logoutBtn">Déconnexion</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="topbar">
+        <h2 id="panelTitle">Caisse</h2>
+        <div class="clock" id="clock"></div>
+      </div>
+
+      <!-- ---------- CAISSE PANEL ---------- -->
+      <div class="panel active" id="panel-caisse">
+        <div class="caisse-grid">
+          <div>
+            <div id="pendingStrip"></div>
+            <div class="scan-row">
+              <input type="text" id="scanInput" placeholder="Scanner un code-barres ou rechercher un produit..." autocomplete="off">
+              <button class="btn btn-steel" id="camScanBtn" title="Scanner avec la caméra / مسح بالكاميرا">📷</button>
+              <button class="btn btn-steel" id="manualAddBtn">+ Article libre</button>
+            </div>
+            <div class="scan-hint">Scanner = ajout auto · <b>↑ ↓</b> choisir un produit puis <b>Entrée</b> pour saisir la quantité · Tapez <b>3*code</b> pour ajouter 3 d'un coup, ou <b>*3</b> après un scan pour corriger la quantité · Tapez le <b>code client</b> (ex : C0004) pour le sélectionner · Scannez le <b>code facture</b> à 7 chiffres (ex : 4827391) pour ouvrir la facture et traiter un retour · <b>F2</b> encaisser · <b>F4</b> imprimer la facture</div>
+            <button class="btn btn-steel" id="pairBtn" type="button" style="margin-bottom:8px;">📱 Lier un téléphone · ربط هاتف كماسح</button>
+            <label class="qp-toggle"><input type="checkbox" id="askQtyToggle" checked> Demander la quantité quand je clique sur un produit</label>
+            <div class="search-results" id="searchResults"></div>
+            <div class="cat-bar" id="catBar"></div>
+            <div class="grid-products" id="productGrid"></div>
+          </div>
+
+          <div class="ticket" id="ticketPanel">
+            <div class="ticket-head">
+              <div class="display">Ticket en cours</div>
+              <div class="sub" id="ticketTime"></div>
+            </div>
+
+            <div class="client-pick">
+              <label>Client (optionnel)</label>
+              <div class="client-search-wrap">
+                <input type="text" id="clientSearchInput" placeholder="Rechercher par nom, téléphone ou code..." style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:7px;font-size:13px;margin-top:5px;">
+                <div class="client-dd" id="clientDD" style="display:none;"></div>
+              </div>
+              <div id="selectedClientBox"></div>
+              <div id="loyaltyRedeemBox"></div>
+            </div>
+
+            <div class="ticket-body" id="cartLines">
+              <div class="ticket-empty">Ticket vide — scannez un produit pour commencer</div>
+            </div>
+
+            <div class="ticket-foot">
+              <div class="trow"><span>Sous-total</span><span class="mono" id="sumSubtotal">0 DA</span></div>
+              <div class="trow" id="sumDiscountRow" style="display:none;color:var(--ok);"><span>Remise (points)</span><span class="mono" id="sumDiscount">0 DA</span></div>
+              <div class="trow total"><span>TOTAL</span><span class="mono" id="sumTotal">0 DA</span></div>
+            </div>
+
+            <div class="pay-row">
+              <label style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;">Mode de paiement</label>
+              <div style="display:flex;gap:8px;margin-top:6px;">
+                <button type="button" class="btn btn-ghost btn-block pay-method-btn" id="payMethodCash" data-method="especes">💵 Espèces</button>
+                <button type="button" class="btn btn-ghost btn-block pay-method-btn" id="payMethodCard" data-method="carte">💳 Carte</button>
+              </div>
+            </div>
+            <div class="pay-row">
+              <label style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;">Montant payé</label>
+              <input type="number" id="amountPaidInput" placeholder="0" style="margin-top:5px;">
+            </div>
+            <div class="pay-summary" id="paySummary"></div>
+
+            <div class="ot-row">
+              <label>Type de commande</label>
+              <div class="ot-btns">
+                <button type="button" class="ot-btn sel" id="otQuick" data-ot="quick">⚡ Achat rapide<small>Produit en rayon · شراء بسرعة</small></button>
+                <button type="button" class="ot-btn wait" id="otWait" data-ot="wait">⏳ Achat avec préparation<small>Envoyé à l'écran · بانتظار التحضير</small></button>
+              </div>
+              <div id="otHint" style="font-size:11px;color:var(--ink-soft);margin-top:6px;"></div>
+            </div>
+
+            <div class="finalize-wrap">
+              <button class="btn btn-primary btn-block" id="finalizeBtn" disabled>Encaisser la vente</button>
+              <button class="btn btn-ghost btn-block" id="clearCartBtn" style="margin-top:8px;">Vider le ticket</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---------- PRODUITS PANEL ---------- -->
+      <div class="panel" id="panel-produits">
+        <div class="toolbar">
+          <input type="text" id="productSearch" placeholder="Rechercher un produit...">
+          <button class="btn btn-primary" id="addProductBtn">+ Nouveau produit</button>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Produit</th><th>Catégorie</th><th>Code-barres</th><th>Prix</th><th>Stock</th><th></th></tr></thead>
+            <tbody id="productsTableBody"></tbody>
+          </table>
+          <div class="empty-state" id="productsEmpty" style="display:none;">Aucun produit pour le moment. Ajoutez votre premier article.</div>
+        </div>
+      </div>
+
+      <!-- ---------- CLIENTS PANEL ---------- -->
+      <div class="panel" id="panel-clients">
+        <div class="toolbar">
+          <input type="text" id="clientSearchTable" placeholder="Rechercher un client...">
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-ghost" id="pointsValueBtn">🎯 Valeur des points</button>
+            <button class="btn btn-primary" id="addClientBtn">+ Nouveau client</button>
+          </div>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Code</th><th>Nom</th><th>Téléphone</th><th>Solde</th><th>Points</th><th></th></tr></thead>
+            <tbody id="clientsTableBody"></tbody>
+          </table>
+          <div class="empty-state" id="clientsEmpty" style="display:none;">Aucun client enregistré.</div>
+        </div>
+      </div>
+
+      <!-- ---------- FACTURES PANEL (recherche / retours) ---------- -->
+      <div class="panel" id="panel-factures">
+        <div class="toolbar">
+          <input type="text" id="invoiceSearch" placeholder="Rechercher par n° de facture, code à 7 chiffres (ex : 4827391), client ou date (aaaa-mm-jj)...">
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>N° Facture</th><th>Date</th><th>Client</th><th>Articles</th><th>Total</th><th>Statut</th><th>Suivi commande</th><th></th></tr></thead>
+            <tbody id="invoicesTableBody"></tbody>
+          </table>
+          <div class="empty-state" id="invoicesEmpty" style="display:none;">Aucune facture trouvée.</div>
+        </div>
+      </div>
+
+      <!-- ---------- STATS PANEL ---------- -->
+      <div class="panel" id="panel-stats">
+        <div class="card card-pad" style="margin-bottom:20px;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;">
+          <div class="field" style="margin-bottom:0;">
+            <label>Choisir un jour</label>
+            <input type="date" id="statDatePicker">
+          </div>
+          <button class="btn btn-steel" id="statDateBtn">Voir ce jour</button>
+          <button class="btn btn-ghost" id="printMonthStatsBtn" style="margin-left:auto;">🖨️ Imprimer le rapport du mois</button>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="lbl" id="statDayLabel">Ventes aujourd'hui</div><div class="val accent" id="statToday">0 DA</div></div>
+          <div class="stat-card"><div class="lbl">Ventes ce mois</div><div class="val" id="statMonth">0 DA</div></div>
+          <div class="stat-card"><div class="lbl" id="statDayCountLabel">Tickets aujourd'hui</div><div class="val" id="statCountToday">0</div></div>
+          <div class="stat-card"><div class="lbl">Créances clients</div><div class="val" id="statDebt" style="color:var(--warn);">0 DA</div></div>
+        </div>
+        <div class="card card-pad">
+          <h3 style="margin-top:0;font-size:14px;">Produits les plus vendus (30 derniers jours)</h3>
+          <div class="bars" id="topProductsBars"></div>
+          <div class="empty-state" id="statsEmpty" style="display:none;">Pas encore assez de ventes pour afficher des statistiques.</div>
+        </div>
+      </div>
+
+      <!-- ---------- PARAMÈTRES PANEL ---------- -->
+      <div class="panel" id="panel-parametres">
+        <div class="card card-pad" style="max-width:520px;">
+          <h3 style="margin-top:0;font-size:14px;">Informations du magasin</h3>
+          <div class="field"><label>Nom du magasin</label><input type="text" id="st_name" placeholder="Ex : Peinture Auto Express"></div>
+          <div class="field"><label>Adresse</label><input type="text" id="st_address" placeholder="Ex : Rue principale, Ville"></div>
+          <div class="field"><label>Téléphone</label><input type="text" id="st_phone" placeholder="Ex : +213 0X XX XX XX XX"></div>
+          <div class="field"><label>Réseaux sociaux</label><input type="text" id="st_social" placeholder="Ex : @moncompte (Instagram & TikTok)"></div>
+          <div class="field">
+            <label>Logo du magasin</label>
+            <div id="st_logo_preview" style="margin-bottom:8px;"></div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input type="file" id="st_logo_file" accept="image/*" style="flex:1;">
+              <button type="button" class="btn btn-ghost btn-sm" id="st_logo_remove">Retirer</button>
+            </div>
+            <div class="field-hint" style="margin-top:6px;font-size:11px;color:var(--ink-soft);">Ce logo apparaît sur vos factures, tickets et cartes de fidélité imprimées.</div>
+          </div>
+          <div class="field">
+            <label>Format d'impression des factures</label>
+            <select id="st_paper">
+              <option value="A4">A4</option>
+              <option value="A5">A5</option>
+              <option value="thermal80">Ticket thermique (80mm)</option>
+              <option value="thermal58">Ticket thermique (58mm)</option>
+            </select>
+          </div>
+          <div class="field"><label>Valeur d'un point de fidélité (DA)</label><input type="number" id="st_pointValue" placeholder="100"></div>
+          <div class="field"><label>Lien public de cette page (pour le QR de suivi)</label><input type="text" id="st_trackUrl" placeholder="Ex : https://monsite.com/caisse.html">
+            <div class="field-hint" style="margin-top:6px;font-size:11px;color:var(--ink-soft);">Laissez vide pour utiliser l'adresse actuelle. Le QR imprimé sur la facture ouvre cette page avec <span class="mono">?track=…</span> — la page doit donc être hébergée en ligne (pas un fichier local).</div>
+          </div>
+          <button class="btn btn-primary" id="saveStoreBtn" style="margin-top:8px;">Enregistrer</button>
+        </div>
+      </div>
+
+      <!-- ---------- UTILISATEURS PANEL ---------- -->
+      <div class="panel" id="panel-utilisateurs">
+        <div class="toolbar">
+          <input type="text" id="userSearch" placeholder="Rechercher un utilisateur...">
+          <button class="btn btn-primary" id="addUserBtn">+ Nouvel utilisateur</button>
+        </div>
+        <div class="card">
+          <table>
+            <thead><tr><th>Utilisateur</th><th>Rôle</th><th>Statut</th><th>Créé le</th><th></th></tr></thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+          <div class="empty-state" id="usersEmpty" style="display:none;">Aucun utilisateur pour le moment.</div>
+        </div>
+      </div>
+
+      <!-- Zone dédiée à l'impression du rapport mensuel -->
+      <div id="statsPrintArea" style="display:none;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL PRODUIT ===================== -->
+<div class="overlay" id="productModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="productModalTitle">Nouveau produit</h3><span class="close" data-close="productModal">&times;</span></div>
+    <div class="modal-body">
+      <div class="field"><label>Nom du produit</label><input type="text" id="pf_name" placeholder="Ex : Peinture origine 1L Blanc"></div>
+      <div class="field-row">
+        <div class="field"><label>Catégorie</label><input type="text" id="pf_cat" list="catList" placeholder="Peinture / Accessoires / Outillage..."><datalist id="catList"></datalist></div>
+        <div class="field"><label>Code-barres (13 chiffres)</label><input type="text" id="pf_barcode" maxlength="13" placeholder="0000000000000"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Prix (DA)</label><input type="number" id="pf_price" placeholder="0"></div>
+        <div class="field"><label>Stock</label><input type="number" id="pf_stock" placeholder="0"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="productModal">Annuler</button>
+      <button class="btn btn-primary" id="saveProductBtn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL QUANTITÉ ===================== -->
+<div class="overlay" id="qtyModal">
+  <div class="modal" style="width:360px;">
+    <div class="modal-head"><h3>Quantité</h3><span class="close" data-close="qtyModal">&times;</span></div>
+    <div class="modal-body">
+      <div class="qp-name" id="qpName"></div>
+      <div class="qp-meta" id="qpMeta"></div>
+      <input type="number" id="qpInput" class="qp-input" min="1" step="1" value="1" inputmode="numeric">
+      <div class="qp-quick">
+        <button type="button" data-q="1">1</button><button type="button" data-q="2">2</button><button type="button" data-q="3">3</button><button type="button" data-q="5">5</button><button type="button" data-q="10">10</button>
+      </div>
+      <div class="qp-warn" id="qpWarn"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="qtyModal">Annuler (Échap)</button>
+      <button class="btn btn-primary" id="qpOk">Ajouter (Entrée)</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL CLIENT ===================== -->
+<div class="overlay" id="clientModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="clientModalTitle">Nouveau client</h3><span class="close" data-close="clientModal">&times;</span></div>
+    <div class="modal-body">
+      <div class="field"><label>Nom complet</label><input type="text" id="cf_name" placeholder="Ex : Karim Benali"></div>
+      <div class="field"><label>Téléphone</label><input type="text" id="cf_phone" placeholder="0550 00 00 00"></div>
+      <div class="field"><label>Solde initial (DA) — positif si le client vous doit</label><input type="number" id="cf_balance" placeholder="0"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="clientModal">Annuler</button>
+      <button class="btn btn-primary" id="saveClientBtn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL VALEUR DES POINTS DE FIDÉLITÉ ===================== -->
+<div class="overlay" id="pointsValueModal">
+  <div class="modal" style="width:380px;">
+    <div class="modal-head"><h3>Valeur des points de fidélité</h3><span class="close" data-close="pointsValueModal">&times;</span></div>
+    <div class="modal-body">
+      <div class="field">
+        <label>1 point de fidélité équivaut à... (DA)</label>
+        <input type="number" id="pv_pointValue" placeholder="100">
+      </div>
+      <div class="field-hint" style="font-size:11.5px;color:var(--ink-soft);">Ex : avec 100 DA, un client ayant 5 points obtient 500 DA de remise en caisse. Cette valeur est utilisée pour la remise applicable au moment du paiement.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="pointsValueModal">Annuler</button>
+      <button class="btn btn-primary" id="savePointsValueBtn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL UTILISATEUR ===================== -->
+<div class="overlay" id="userModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="userModalTitle">Nouvel utilisateur</h3><span class="close" data-close="userModal">&times;</span></div>
+    <div class="modal-body">
+      <div class="field"><label>Nom d'utilisateur</label><input type="text" id="uf_username" autocomplete="off" placeholder="ex : ahmed"></div>
+      <div class="field"><label>Mot de passe</label><input type="password" id="uf_password" autocomplete="new-password" placeholder="Laisser vide pour ne pas changer"></div>
+      <div class="field"><label>Nom affiché</label><input type="text" id="uf_displayName" autocomplete="off" placeholder="ex : Ahmed"></div>
+      <div class="field-row">
+        <div class="field">
+          <label>Rôle</label>
+          <select id="uf_role">
+            <option value="employee">Employé (Caisse uniquement)</option>
+            <option value="admin">Administrateur (accès complet)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Statut</label>
+          <select id="uf_active">
+            <option value="1">Actif</option>
+            <option value="0">Inactif</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="userModal">Annuler</button>
+      <button class="btn btn-primary" id="saveUserBtn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL ENCAISSEMENT COMMANDE EN ATTENTE ===================== -->
+<div class="overlay" id="settleModal">
+  <div class="modal" style="width:440px;">
+    <div class="modal-head"><h3>Encaisser la commande</h3><span class="close" data-close="settleModal">&times;</span></div>
+    <div class="modal-body">
+      <div id="settleInfo" style="font-size:13px;margin-bottom:12px;"></div>
+      <div id="settleItems" style="border:1px solid var(--line);border-radius:8px;max-height:160px;overflow-y:auto;padding:6px 10px;font-size:12.5px;margin-bottom:12px;"></div>
+      <div class="field"><label>Mode de paiement</label>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-ghost btn-block settle-method" data-method="especes">💵 Espèces</button>
+          <button type="button" class="btn btn-ghost btn-block settle-method" data-method="carte">💳 Carte</button>
+        </div>
+      </div>
+      <div class="field"><label>Montant reçu (DA)</label><input type="number" id="settleAmount" placeholder="0"></div>
+      <div id="settleChange" style="font-size:12.5px;font-family:'IBM Plex Mono',monospace;"></div>
+      <div style="font-size:11px;color:var(--ink-soft);margin-top:8px;">La facture ne s'imprime qu'après validation du paiement.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="settleModal">Annuler</button>
+      <button class="btn btn-primary" id="settleConfirmBtn">Valider le paiement et ouvrir la facture</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL PAIEMENT CLIENT (dette) ===================== -->
+<div class="overlay" id="paymentModal">
+  <div class="modal" style="width:460px;">
+    <div class="modal-head"><h3>Enregistrer un paiement</h3><span class="close" data-close="paymentModal">&times;</span></div>
+    <div class="modal-body">
+      <div id="paymentClientInfo" style="margin-bottom:14px;font-size:13px;color:var(--ink-soft);"></div>
+      <div class="field">
+        <label>Facture à payer</label>
+        <div id="unpaidInvoiceList" style="border:1px solid var(--line);border-radius:8px;max-height:220px;overflow-y:auto;"></div>
+      </div>
+      <div class="field"><label>Montant reçu (DA)</label><input type="number" id="pay_amount" placeholder="0"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="paymentModal">Annuler</button>
+      <button class="btn btn-primary" id="savePaymentBtn">Valider le paiement</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL HISTORIQUE / FACTURES CLIENT ===================== -->
+<div class="overlay" id="clientHistoryModal">
+  <div class="modal" style="width:480px;">
+    <div class="modal-head"><h3 id="clientHistoryTitle">Factures</h3><span class="close" data-close="clientHistoryModal">&times;</span></div>
+    <div class="modal-body">
+      <div id="clientHistoryInfo" style="margin-bottom:14px;font-size:13px;"></div>
+      <div id="clientHistoryList" style="max-height:340px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;"></div>
+      <div style="font-size:11px;color:var(--ink-soft);margin-top:10px;">Cliquez sur une facture pour l'afficher et l'imprimer.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="clientHistoryModal">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL ARTICLE LIBRE ===================== -->
+<div class="overlay" id="manualModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Article libre</h3><span class="close" data-close="manualModal">&times;</span></div>
+    <div class="modal-body">
+      <div class="field"><label>Description</label><input type="text" id="mf_name" placeholder="Ex : Service atelier"></div>
+      <div class="field-row">
+        <div class="field"><label>Prix unitaire (DA)</label><input type="number" id="mf_price" placeholder="0"></div>
+        <div class="field"><label>Quantité</label><input type="number" id="mf_qty" value="1" placeholder="1"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="manualModal">Annuler</button>
+      <button class="btn btn-primary" id="addManualBtn">Ajouter au ticket</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL CARTE DE FIDÉLITÉ ===================== -->
+<div class="overlay" id="loyaltyCardModal">
+  <div class="modal" style="width:400px;">
+    <div class="modal-head"><h3>Carte de fidélité</h3><span class="close" data-close="loyaltyCardModal">&times;</span></div>
+    <div class="modal-body" id="loyaltyCardContent" style="padding:26px 22px;"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="loyaltyCardModal">Fermer</button>
+      <button class="btn btn-primary" id="printLoyaltyCardBtn">Imprimer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL FACTURE ENREGISTRÉE (recherche / retour) ===================== -->
+<div class="overlay" id="returnInvoiceModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Facture</h3><span class="close" data-close="returnInvoiceModal">&times;</span></div>
+    <div class="invoice-paper ri-editbar doc-type-bar" style="padding:12px 22px 0;display:flex;gap:10px;align-items:center;">
+      <label style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;">Document</label>
+      <select id="returnDocType" style="flex:1;padding:7px 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;">
+        <option value="facture">Facture</option>
+        <option value="ticket">Ticket de caisse</option>
+        <option value="bon_livraison">Bon de livraison</option>
+        <option value="bon_commande">Bon de commande</option>
+      </select>
+    </div>
+    <div class="invoice-paper ri-editbar" id="returnHint" style="padding:8px 22px 0;font-size:12px;color:var(--ink-soft);">
+      Modifiez les quantités pour traiter un retour, puis enregistrez.
+    </div>
+    <div class="invoice-paper" id="returnInvoiceContent"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="returnInvoiceModal">Fermer</button>
+      <button class="btn btn-steel" id="saveReturnBtn">Enregistrer les modifications</button>
+      <button class="btn btn-ghost" id="pdfReturnBtn">📄 PDF</button>
+      <button class="btn btn-primary" id="printReturnBtn">Imprimer</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL FACTURE (impression) ===================== -->
+<div class="overlay" id="invoiceModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Vente enregistrée</h3><span class="close" data-close="invoiceModal">&times;</span></div>
+    <div class="invoice-paper doc-type-bar" style="padding:12px 22px 0;display:flex;gap:10px;align-items:center;">
+      <label style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-family:'IBM Plex Mono',monospace;">Document</label>
+      <select id="invoiceDocType" style="flex:1;padding:7px 10px;border:1px solid var(--line);border-radius:6px;font-size:12.5px;">
+        <option value="facture">Facture</option>
+        <option value="ticket">Ticket de caisse</option>
+        <option value="bon_livraison">Bon de livraison</option>
+        <option value="bon_commande">Bon de commande</option>
+      </select>
+    </div>
+    <div class="invoice-paper" id="invoiceContent"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="invoiceModal">Fermer</button>
+      <button class="btn btn-ghost" id="copyTrackBtn">🔗 Lien de suivi</button>
+      <button class="btn btn-ghost" id="pdfInvoiceBtn">📄 PDF</button>
+      <button class="btn btn-primary" id="printInvoiceBtn">Imprimer</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   FIREBASE
+===================================================================== */
+/* Ce projet Firebase est désormais PARTAGÉ par toutes les caisses (tous les clients).
+   Un seul site publié pour tous les magasins : chaque client saisit son code
+   magasin + ses identifiants à la connexion (plus besoin de modifier SHOP_ID). */
+const firebaseConfig = {
+  apiKey: "AIzaSyCyA4WIaisQIQrrm5-H8mfaiSbZlX6UHbM",
+  authDomain: "products-38cd0.firebaseapp.com",
+  projectId: "products-38cd0",
+  storageBucket: "products-38cd0.firebasestorage.app",
+  messagingSenderId: "789450817873",
+  appId: "1:789450817873:web:fecb40fd913d3da6ddd370",
+  measurementId: "G-1BBXJQHK9T"
+};
+/* Identifiant unique de ce magasin dans la base partagée — généré/attribué par
+   l'admin (voir sub.html) au moment de la création du magasin. */
+/* UN SEUL SITE POUR TOUS LES CLIENTS : le magasin n'est plus fixé dans le code.
+   Il est choisi à la connexion (champ "Code magasin"), puis mémorisé sur l'appareil.
+   On peut aussi donner au client un lien direct : https://votre-site/?shop=CODE */
+const URL_PARAMS = new URLSearchParams(location.search);
+const LEGACY_SHOP_ID = "MB_shop"; // anciens QR de suivi imprimés sans ?shop=
+const LAST_SHOP_KEY = 'kayan_last_shop';
+function cleanShopId(v){ return (v||'').trim(); }
+let SHOP_ID = cleanShopId(URL_PARAMS.get('shop'));
+if(!SHOP_ID){ try{ SHOP_ID = cleanShopId(localStorage.getItem(LAST_SHOP_KEY)); } catch(e){} }
+/* Mode "suivi client" : la page est ouverte via le QR de la facture (?track=ID).
+   Aucun login, aucune donnée de caisse : on affiche seulement l'avancement de la commande. */
+const TRACK_ID = (URL_PARAMS.get('track') || '').trim();
+const TV_MODE = URL_PARAMS.get('tv') === '1';
+/* Page de suivi (QR) : le magasin vient du lien ; sinon ancien QR -> magasin historique */
+if(TRACK_ID && !cleanShopId(URL_PARAMS.get('shop'))) SHOP_ID = LEGACY_SHOP_ID;
+if(TRACK_ID) document.body.classList.add('track-mode');
+/* Mode "téléphone = scanner seul" : ?scan=JETON — aucun login, aucune donnée de caisse */
+const SCAN_TOKEN = (URL_PARAMS.get('scan') || '').trim();
+if(SCAN_TOKEN) document.body.classList.add('scan-mode');
+let db = null;
+let firebaseReady = false;
+try{
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+  firebaseReady = true;
+} catch(e){
+  console.error('Erreur d\'initialisation Firebase', e);
+}
+/* Toutes les données de ce magasin vivent sous shops/{SHOP_ID}/... afin que
+   plusieurs magasins puissent partager le même projet Firebase sans se mélanger. */
+function shopCol(name){ return db.collection('shops').doc(SHOP_ID).collection(name); }
+function shopDoc(){ return db.collection('shops').doc(SHOP_ID); }
+
+/* ---------- Mots de passe des comptes ----------
+   Il n'y a pas de serveur ici : le mot de passe est comparé à un hash SHA-256
+   stocké dans Firestore (jamais en clair). C'est plus sûr qu'un mot de passe
+   en clair, mais ça reste un système "sans backend" — protégez bien vos
+   règles de sécurité Firestore (lecture/écriture de shops/{SHOP_ID}/accounts
+   réservée à ce qui est strictement nécessaire). Pour une sécurité renforcée,
+   il faudrait à terme passer par une Cloud Function. */
+function accountSalt(){ return "kayan-accounts::" + SHOP_ID + "::"; }
+async function hashPassword(pwd){
+  const enc = new TextEncoder().encode(accountSalt() + pwd);
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(b=> b.toString(16).padStart(2,'0')).join('');
+}
+function sessionKey(){ return 'kayan_session_' + SHOP_ID; }
+
+const STORE = {
+  name: "Mon Magasin",
+  address: "",
+  phone: "",
+  social: "",
+  logo: "",
+  paperSize: "A5",
+  pointValue: 100,
+};
+let products = [];
+let clients = [];
+let sales = [];
+let users = [];
+let currentUser = null; // { id, username, role }
+let licenseBlocked = false;
+let licenseChecked = false;
+let selectedLine = -1; // ligne du ticket sélectionnée
+let orderType = 'quick'; // 'quick' = achat rapide (pas d'écran) · 'wait' = attente de préparation (écran + paiement au retrait)
+let cart = []; // {id, name, price, qty, barcode}
+let selectedClient = null;
+let selectedPaymentMethod = null;
+let paidManuallyEdited = false;
+let scanBuffer = "";
+let scanTimer = null;
+
+/* =====================================================================
+   UTIL
+===================================================================== */
+function fmt(n){ return (Math.round((n||0)*100)/100).toLocaleString('fr-FR') + " DA"; }
+function num(v){ const n = parseFloat(v); return isNaN(n) ? 0 : n; }
+function todayKey(d){ const x = d || new Date(); return x.toISOString().slice(0,10); }
+function showToast(msg, type){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type ? ' '+type : '');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=> t.classList.remove('show'), 2600);
+}
+function genClientCode(){
+  let max = 0;
+  clients.forEach(c=>{ const n = parseInt((c.code||'').replace('C','')); if(!isNaN(n) && n>max) max = n; });
+  return 'C' + String(max+1).padStart(4,'0');
+}
+/* Génère un EAN-13 stable à partir du numéro séquentiel du code client (ex: C0004 -> 200000000004 + clé de contrôle) */
+function genClientEAN(code){
+  const n = parseInt((code||'').replace(/\D/g,'')) || 0;
+  const base12 = '200' + String(n).padStart(9,'0'); // préfixe 200 = usage interne, 12 chiffres
+  let sum = 0;
+  for(let i=0;i<12;i++){
+    const digit = parseInt(base12[i],10);
+    sum += (i % 2 === 0) ? digit : digit*3;
+  }
+  const check = (10 - (sum % 10)) % 10;
+  return base12 + check;
+}
+const POINTS_PER_100DA = 1; // 1 point tous les 100 DA dépensés
+function computePoints(total){ return Math.floor((total||0) / 100) * POINTS_PER_100DA; }
+
+/* Numérotation séquentielle des factures (compteur atomique en base) */
+async function getNextInvoiceNumber(){
+  const counterRef = shopCol('meta').doc('counters');
+  const next = await db.runTransaction(async (tx)=>{
+    const doc = await tx.get(counterRef);
+    const current = doc.exists ? (doc.data().invoiceSeq || 0) : 0;
+    const updated = current + 1;
+    tx.set(counterRef, { invoiceSeq: updated }, { merge:true });
+    return updated;
+  });
+  return String(next);
+}
+/* Code facture = 6 chiffres uniquement (ex : 000012). Anciennes ventes sans numéro : code à 6 chiffres dérivé de l'identifiant. */
+function codeFromId(id){
+  let h = 0; const str = String(id||'');
+  for(let i=0;i<str.length;i++){ h = (h*31 + str.charCodeAt(i)) % 900000; }
+  return String(h + 100000);
+}
+/* N° de facture affiché = simple numéro séquentiel (1, 2, 3...) */
+function invoiceLabel(sale, saleId){
+  const n = sale && sale.invoiceNumber;
+  if(n !== undefined && n !== null && /^\d+$/.test(String(n))) return String(Number(n));
+  if(n) return String(n);
+  return codeFromId(saleId || (sale && sale.id));
+}
+/* Code-barres de retour : 7 chiffres aléatoires, unique par facture. Anciennes factures : ancien code à 6 chiffres. */
+function returnCodeOf(sale){
+  if(sale && sale.returnCode) return String(sale.returnCode);
+  const n = sale && sale.invoiceNumber;
+  if(n !== undefined && n !== null && /^\d+$/.test(String(n))) return String(n).padStart(6,'0');
+  return invoiceLabel(sale, sale && sale.id);
+}
+async function genReturnCode(){
+  for(let i=0;i<30;i++){
+    const c = String(1000000 + Math.floor(Math.random()*9000000));
+    if(sales.concat(Object.values(remoteSales)).some(x=> x.returnCode === c)) continue;
+    const snap = await shopCol('sales').where('returnCode','==',c).limit(1).get();
+    if(snap.empty) return c;
+  }
+  throw new Error('Impossible de générer un code unique');
+}
+/* Code facture : « F » + n° de facture, en code-barres CODE128 scannable (retours) */
+function invoiceCodeHtml(sale){
+  try{
+    if(!sale || typeof JsBarcode === 'undefined') return '';
+    const text = returnCodeOf(sale);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    JsBarcode(svg, text, { format:'CODE128', width:1.6, height:38, fontSize:11, margin:0, displayValue:true, background:'#ffffff' });
+    const xml = new XMLSerializer().serializeToString(svg);
+    return `<div class="inv-code"><img alt="${text}" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}"></div>`;
+  } catch(e){ console.error('Code facture', e); return ''; }
+}
+const remoteSales = {};
+function findSale(id){ return sales.find(x=> x.id === id) || remoteSales[id]; }
+function findSaleByCode(code){
+  code = String(code||'').trim().replace(/^F\s*/i,'');
+  if(!code) return null;
+  const all = sales.concat(Object.values(remoteSales));
+  if(/^\d{7}$/.test(code)){
+    const byRc = all.find(s=> s.returnCode === code);
+    if(byRc) return byRc;
+  }
+  if(/^\d+$/.test(code)){
+    const n = Number(code);
+    return all.find(s=> /^\d+$/.test(String(s.invoiceNumber||'')) && Number(s.invoiceNumber) === n)
+        || all.find(s=> !s.invoiceNumber && codeFromId(s.id) === code.padStart(6,'0'))
+        || null;
+  }
+  return all.find(s=> String(s.invoiceNumber||'') === code) || null;
+}
+async function openInvoiceByCode(code){
+  code = String(code||'').trim().replace(/^F\s*/i,'');
+  const s = findSaleByCode(code);
+  if(s){ openReturnInvoice(s.id); return; }
+  if(!/^\d+$/.test(code)){ showToast('Facture '+code+' introuvable','err'); return; }
+  if(needsDb()) return;
+  try{
+    let snap = null;
+    if(/^\d{7}$/.test(code)) snap = await shopCol('sales').where('returnCode','==',code).limit(1).get();
+    if(!snap || snap.empty) snap = await shopCol('sales').where('invoiceNumber','==',String(Number(code))).limit(1).get();
+    if(snap.empty){ showToast('Facture '+code+' introuvable','err'); return; }
+    const d = snap.docs[0];
+    remoteSales[d.id] = { id:d.id, ...d.data() };
+    openReturnInvoice(d.id);
+  } catch(e){
+    console.error(e);
+    showToast('Erreur lors de la recherche de la facture','err');
+  }
+}
+function needsDb(){ if(!firebaseReady){ showToast('Firebase non connecté — vérifiez la connexion internet','err'); return true; } return false; }
+function openModal(id){ document.getElementById(id).classList.add('active'); }
+function closeModal(id){ document.getElementById(id).classList.remove('active'); }
+document.querySelectorAll('[data-close]').forEach(el=>{
+  el.addEventListener('click', ()=> closeModal(el.getAttribute('data-close')));
+});
+
+/* =====================================================================
+   CLOCK
+===================================================================== */
+function tickClock(){
+  const d = new Date();
+  document.getElementById('clock').textContent = d.toLocaleDateString('fr-FR', {weekday:'long', day:'2-digit', month:'long'}) + ' — ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+}
+setInterval(tickClock, 1000*20);
+tickClock();
+refreshStoreDisplay();
+
+/* =====================================================================
+   AUTHENTIFICATION (utilisateurs, rôles admin / employé)
+===================================================================== */
+/* =====================================================================
+   LICENCE / ABONNEMENT (contrôlé à distance par le fournisseur du logiciel)
+===================================================================== */
+function applyLicenseState(doc){
+  licenseChecked = true;
+  const fields = document.getElementById('loginFormFields');
+  const lockBox = document.getElementById('licenseLockBox');
+  const sub = document.getElementById('loginSub');
+  if(!doc || !doc.exists){
+    licenseBlocked = false;
+    fields.style.display = '';
+    lockBox.style.display = 'none';
+    return;
+  }
+  const d = doc.data();
+  const today = todayKey();
+  const expired = d.expiryDate && d.expiryDate < today;
+  const disabled = d.active === false;
+  licenseBlocked = !!(expired || disabled);
+  if(licenseBlocked){
+    fields.style.display = 'none';
+    lockBox.style.display = 'block';
+    lockBox.textContent = disabled
+      ? "L'accès à cette caisse a été suspendu. Merci de contacter le fournisseur du logiciel."
+      : "L'abonnement de cette caisse a expiré. Merci de contacter le fournisseur du logiciel pour le renouveler.";
+    sub.textContent = 'Accès verrouillé';
+    if(currentUser){
+      doLogout();
+    }
+  } else {
+    fields.style.display = '';
+    lockBox.style.display = 'none';
+    sub.textContent = 'Connectez-vous pour ouvrir la caisse';
+  }
+}
+
+/* Connexion : chaque personne se connecte avec un compte (nom d'utilisateur +
+   mot de passe) créé par l'administrateur du magasin — voir l'onglet
+   "Utilisateurs" (ou sub.html pour le tout premier admin, à la création du
+   magasin) — voir shopCol('accounts'). */
+function applyRoleVisibility(){
+  const isAdmin = !!(currentUser && currentUser.role === 'admin');
+  document.querySelectorAll('.navitem[data-role="admin"]').forEach(el=>{ el.style.display = isAdmin ? '' : 'none'; });
+  const lbl = document.getElementById('loggedUserLabel');
+  lbl.textContent = currentUser ? (currentUser.username + ' · ' + (isAdmin ? 'Administrateur' : 'Employé')) : '';
+}
+function enterApp(){
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  applyRoleVisibility();
+  const activeNav = document.querySelector('.navitem.active');
+  const isAdmin = !!(currentUser && currentUser.role === 'admin');
+  if(activeNav && activeNav.getAttribute('data-role') === 'admin' && !isAdmin){
+    document.querySelector('.navitem[data-panel="caisse"]').click();
+  }
+  document.getElementById('scanInput').focus();
+  if(TV_MODE && !tvAutoOpened){ tvAutoOpened = true; openTv(); }
+}
+let tvAutoOpened = false;
+function showLoginScreen(){
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('li_password').value = '';
+}
+function doLogout(){
+  const wasLogged = !!currentUser;
+  currentUser = null;
+  try{ localStorage.removeItem(sessionKey()); } catch(e){}
+  showLoginScreen();
+  /* Recharge la page pour vider les données du magasin précédent de la mémoire */
+  if(wasLogged && shopListenersStarted){ location.replace(location.pathname + (TV_MODE ? '?tv=1' : '')); }
+}
+document.getElementById('logoutBtn').addEventListener('click', doLogout);
+
+async function attemptLogin(username, password, opts){
+  const silent = !!(opts && opts.silent);
+  const err = document.getElementById('loginError');
+  if(!silent) err.textContent = '';
+  if(licenseBlocked) return false;
+  if(!firebaseReady){ if(!silent) err.textContent = 'Connexion indisponible — vérifiez internet'; return false; }
+  const uname = (username||'').trim().toLowerCase();
+  if(!uname){ if(!silent) err.textContent = "Entrez votre nom d'utilisateur"; return false; }
+  try{
+    const snap = await shopCol('accounts').doc(uname).get();
+    if(!snap.exists || snap.data().active === false){
+      if(!silent) err.textContent = "Nom d'utilisateur ou mot de passe incorrect.";
+      return false;
+    }
+    const d = snap.data();
+    const hash = await hashPassword(password||'');
+    if(hash !== d.passwordHash){
+      if(!silent) err.textContent = "Nom d'utilisateur ou mot de passe incorrect.";
+      return false;
+    }
+    if(d.expiryDate && d.expiryDate < todayKey()){
+      if(!silent) err.textContent = "L'abonnement de ce compte a expiré. Contactez votre administrateur.";
+      return false;
+    }
+    currentUser = { id: uname, username: d.displayName || uname, role: d.role || 'employee' };
+    try{ localStorage.setItem(sessionKey(), uname); localStorage.setItem(LAST_SHOP_KEY, SHOP_ID); } catch(e){}
+    startShopListeners();
+    enterApp();
+    return true;
+  } catch(e){
+    console.error(e);
+    if(!silent) err.textContent = 'Erreur de vérification du compte — réessayez';
+    return false;
+  }
+}
+document.getElementById('loginForm').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const btn = document.getElementById('loginBtn');
+  const err = document.getElementById('loginError');
+  const code = cleanShopId(document.getElementById('li_shop').value);
+  if(!code){ err.textContent = 'Entrez le code de votre magasin'; return; }
+  btn.disabled = true;
+  try{
+    if(code !== SHOP_ID){
+      if(shopListenersStarted){ location.reload(); return; }
+      SHOP_ID = code;
+    }
+    if(!firebaseReady){ err.textContent = 'Connexion indisponible — vérifiez internet'; return; }
+    try{
+      const licSnap = await shopCol('meta').doc('license').get();
+      applyLicenseState(licSnap);
+    } catch(e){ console.error(e); }
+    if(licenseBlocked) return;
+    const ok = await attemptLogin(document.getElementById('li_username').value, document.getElementById('li_password').value);
+    if(ok) watchLicense();
+  } catch(e){
+    console.error(e);
+    err.textContent = 'Erreur de vérification — réessayez';
+  } finally {
+    btn.disabled = false;
+  }
+});
+/* Reconnexion automatique si une session valide est déjà enregistrée sur cet
+   appareil (évite de redemander le mot de passe à chaque rafraîchissement).
+   Le mot de passe n'est jamais stocké : seule l'identité du compte l'est. */
+async function tryRestoreSession(){
+  if(licenseBlocked || !firebaseReady) return;
+  let uname = null;
+  try{ uname = SHOP_ID ? localStorage.getItem(sessionKey()) : null; } catch(e){}
+  if(!uname) return;
+  try{
+    const snap = await shopCol('accounts').doc(uname).get();
+    if(!snap.exists || snap.data().active === false){
+      try{ localStorage.removeItem(sessionKey()); } catch(e){}
+      return;
+    }
+    const d = snap.data();
+    if(d.expiryDate && d.expiryDate < todayKey()){
+      try{ localStorage.removeItem(sessionKey()); } catch(e){}
+      return;
+    }
+    currentUser = { id: uname, username: d.displayName || uname, role: d.role || 'employee' };
+    startShopListeners();
+    enterApp();
+  } catch(e){ console.error(e); }
+}
+(function(){ const f = document.getElementById('li_shop'); if(f && SHOP_ID && !TRACK_ID && !SCAN_TOKEN) f.value = SHOP_ID; })();
+if(firebaseReady && !TRACK_ID && !SCAN_TOKEN) tryRestoreSession();
+
+/* =====================================================================
+   NAVIGATION
+===================================================================== */
+document.querySelectorAll('.navitem').forEach(item=>{
+  item.addEventListener('click', ()=>{
+    if(item.getAttribute('data-role') === 'admin' && !(currentUser && currentUser.role === 'admin')) return;
+    document.querySelectorAll('.navitem').forEach(i=> i.classList.remove('active'));
+    item.classList.add('active');
+    const panel = item.getAttribute('data-panel');
+    document.querySelectorAll('.panel').forEach(p=> p.classList.remove('active'));
+    document.getElementById('panel-'+panel).classList.add('active');
+    document.getElementById('panelTitle').textContent = item.textContent.trim();
+    if(panel === 'stats') renderStats();
+    if(panel === 'factures') renderInvoicesTable();
+    if(panel === 'utilisateurs') renderUsersTable();
+    if(panel === 'parametres') fillStoreForm();
+    if(panel === 'caisse') document.getElementById('scanInput').focus();
+  });
+});
+
+/* =====================================================================
+   FIRESTORE SYNC
+===================================================================== */
+function setConn(ok){
+  document.getElementById('connDot').classList.toggle('off', !ok);
+  document.getElementById('connLabel').textContent = ok ? 'Connecté' : 'Hors ligne';
+}
+/* Écoute des données du magasin — démarrée uniquement APRÈS la connexion Google,
+   car les règles Firestore exigent un utilisateur authentifié et reconnu dans
+   shopCol('accounts') pour lire ces collections. */
+let shopListenersStarted = false;
+function startShopListeners(){
+  if(shopListenersStarted || !firebaseReady) return;
+  shopListenersStarted = true;
+  try{
+    shopCol('products').onSnapshot(snap=>{
+      products = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      renderProductGrid(); renderProductsTable();
+      setConn(true);
+    }, err=>{ console.error(err); setConn(false); showToast('Erreur de connexion Firebase','err'); });
+
+    shopCol('clients').onSnapshot(snap=>{
+      clients = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      renderClientsTable();
+    }, err=>{ console.error(err); setConn(false); });
+
+    shopCol('sales').orderBy('createdAt','desc').limit(500).onSnapshot(snap=>{
+      sales = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      if(document.getElementById('panel-stats').classList.contains('active')) renderStats();
+      if(document.getElementById('panel-factures').classList.contains('active')) renderInvoicesTable();
+      if(tvOpen) renderTv();
+      renderPendingStrip();
+    }, err=> console.error(err));
+
+    shopCol('accounts').onSnapshot(snap=>{
+      users = snap.docs.map(d=>({id:d.id, ...d.data()}));
+      if(document.getElementById('panel-utilisateurs').classList.contains('active')) renderUsersTable();
+    }, err=>{ console.error(err); setConn(false); showToast('Erreur de connexion Firebase','err'); });
+
+    shopCol('meta').doc('store').onSnapshot(snap=>{
+      if(snap.exists){
+        const d = snap.data();
+        Object.assign(STORE, {
+          name: d.name || STORE.name,
+          address: d.address || STORE.address,
+          phone: d.phone || STORE.phone,
+          social: d.social || STORE.social,
+          logo: (d.logo !== undefined) ? d.logo : STORE.logo,
+          paperSize: d.paperSize || STORE.paperSize,
+          pointValue: (d.pointValue !== undefined && d.pointValue !== null) ? d.pointValue : STORE.pointValue,
+          trackBaseUrl: (d.trackBaseUrl !== undefined) ? d.trackBaseUrl : STORE.trackBaseUrl
+        });
+        refreshStoreDisplay();
+      }
+    }, err=> console.error(err));
+  } catch(e){
+    console.error('Erreur Firestore', e);
+    setConn(false);
+  }
+}
+/* La licence est lisible même sans connexion (règle publique en lecture seule)
+   afin de pouvoir verrouiller l'écran de connexion si l'abonnement a expiré. */
+let licenseUnsub = null, licenseShop = null;
+function watchLicense(){
+  if(!firebaseReady || !SHOP_ID || licenseShop === SHOP_ID) return;
+  if(licenseUnsub) licenseUnsub();
+  licenseShop = SHOP_ID;
+  try{
+    licenseUnsub = shopCol('meta').doc('license').onSnapshot(snap=>{
+      applyLicenseState(snap);
+    }, err=> console.error(err));
+  } catch(e){
+    console.error('Erreur Firestore', e);
+    setConn(false);
+  }
+}
+if(firebaseReady && !TRACK_ID && !SCAN_TOKEN){
+  watchLicense();
+} else if(!TRACK_ID && !SCAN_TOKEN){
+  setConn(false);
+  document.getElementById('connLabel').textContent = 'Firebase indisponible';
+}
+
+/* =====================================================================
+   PRODUITS
+===================================================================== */
+let selCat = '__all';
+const NOCAT = 'Sans catégorie';
+function catOf(p){ return (p.category||'').trim() || NOCAT; }
+function renderCatBar(){
+  const bar = document.getElementById('catBar');
+  const counts = {};
+  products.forEach(p=>{ const c = catOf(p); counts[c] = (counts[c]||0)+1; });
+  const names = Object.keys(counts).sort((a,b)=> a===NOCAT ? 1 : b===NOCAT ? -1 : a.localeCompare(b,'fr'));
+  if(selCat !== '__all' && !counts[selCat]) selCat = '__all';
+  bar.innerHTML = '';
+  const mk = (key,label,n)=>{
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'cat-chip' + (selCat === key ? ' active' : '');
+    b.innerHTML = escapeHtml(label) + '<small>' + n + '</small>';
+    b.addEventListener('click', ()=>{ selCat = key; renderProductGrid(scanInput.value.trim()); });
+    bar.appendChild(b);
+  };
+  mk('__all','Tous · الكل', products.length);
+  names.forEach(n=> mk(n, n, counts[n]));
+  const dl = document.getElementById('catList');
+  if(dl) dl.innerHTML = names.filter(n=> n!==NOCAT).map(n=> '<option value="'+escapeHtml(n)+'">').join('');
+}
+function renderProductGrid(filter){
+  const grid = document.getElementById('productGrid');
+  const f = (filter||'').toLowerCase();
+  renderCatBar();
+  const list = products
+    .filter(p=> (selCat === '__all' || catOf(p) === selCat) && (!f || (p.name||'').toLowerCase().includes(f) || (p.barcode||'').includes(f)))
+    .sort((a,b)=>{
+      const ca = catOf(a), cb = catOf(b);
+      if(ca !== cb) return ca === NOCAT ? 1 : cb === NOCAT ? -1 : ca.localeCompare(cb,'fr');
+      return (a.name||'').localeCompare(b.name||'','fr');
+    });
+  grid.innerHTML = '';
+  let curCat = null;
+  list.slice(0,300).forEach(p=>{
+    if(selCat === '__all' && catOf(p) !== curCat){
+      curCat = catOf(p);
+      const h = document.createElement('div'); h.className = 'cat-head'; h.textContent = curCat;
+      grid.appendChild(h);
+    }
+    const tile = document.createElement('div');
+    tile.className = 'prod-tile';
+    const low = (p.stock !== undefined && p.stock <= 3);
+    tile.innerHTML = `
+      <div class="nm">${escapeHtml(p.name||'')}</div>
+      <div class="cat">${escapeHtml(p.category||'—')}</div>
+      <div class="pr">${fmt(p.price)}</div>
+      <div class="stk ${low?'low':''}">Stock : ${p.stock ?? '—'}</div>
+    `;
+    tile._p = p;
+    tile.addEventListener('click', ()=> pickProduct(p));
+    grid.appendChild(tile);
+  });
+}
+function renderProductsTable(){
+  const body = document.getElementById('productsTableBody');
+  const f = (document.getElementById('productSearch').value||'').toLowerCase();
+  const list = products.filter(p=> !f || (p.name||'').toLowerCase().includes(f) || (p.barcode||'').includes(f));
+  body.innerHTML = '';
+  document.getElementById('productsEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(p=>{
+    const tr = document.createElement('tr');
+    const low = (p.stock !== undefined && p.stock <= 3);
+    tr.innerHTML = `
+      <td>${escapeHtml(p.name||'')}</td>
+      <td>${escapeHtml(p.category||'—')}</td>
+      <td class="mono">${escapeHtml(p.barcode||'—')}</td>
+      <td class="mono">${fmt(p.price)}</td>
+      <td>${low ? '<span class="pill warn">'+ (p.stock??0) +' bas</span>' : (p.stock ?? '—')}</td>
+      <td><div class="row-actions">
+        <div class="icon-btn" data-edit="${p.id}">✎</div>
+        <div class="icon-btn" data-del="${p.id}">✕</div>
+      </div></td>
+    `;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll('[data-edit]').forEach(el=> el.addEventListener('click', ()=> editProduct(el.getAttribute('data-edit'))));
+  body.querySelectorAll('[data-del]').forEach(el=> el.addEventListener('click', ()=> deleteProduct(el.getAttribute('data-del'))));
+}
+document.getElementById('productSearch').addEventListener('input', renderProductsTable);
+
+let editingProductId = null;
+document.getElementById('addProductBtn').addEventListener('click', ()=>{
+  editingProductId = null;
+  document.getElementById('productModalTitle').textContent = 'Nouveau produit';
+  ['pf_name','pf_cat','pf_barcode','pf_price','pf_stock'].forEach(id=> document.getElementById(id).value='');
+  openModal('productModal');
+});
+function editProduct(id){
+  const p = products.find(x=> x.id === id);
+  if(!p) return;
+  editingProductId = id;
+  document.getElementById('productModalTitle').textContent = 'Modifier le produit';
+  document.getElementById('pf_name').value = p.name||'';
+  document.getElementById('pf_cat').value = p.category||'';
+  document.getElementById('pf_barcode').value = p.barcode||'';
+  document.getElementById('pf_price').value = p.price||'';
+  document.getElementById('pf_stock').value = p.stock||'';
+  openModal('productModal');
+}
+function deleteProduct(id){
+  if(needsDb()) return;
+  if(!confirm('Supprimer ce produit ?')) return;
+  shopCol('products').doc(id).delete().then(()=> showToast('Produit supprimé','ok')).catch(()=> showToast('Erreur','err'));
+}
+document.getElementById('saveProductBtn').addEventListener('click', ()=>{
+  if(needsDb()) return;
+  const name = document.getElementById('pf_name').value.trim();
+  const barcode = document.getElementById('pf_barcode').value.trim();
+  if(!name){ showToast('Le nom du produit est requis','err'); return; }
+  if(barcode && barcode.length !== 13){ showToast('Le code-barres doit contenir 13 chiffres','err'); return; }
+  const data = {
+    name,
+    category: document.getElementById('pf_cat').value.trim(),
+    barcode,
+    price: num(document.getElementById('pf_price').value),
+    stock: num(document.getElementById('pf_stock').value)
+  };
+  const p = editingProductId ? shopCol('products').doc(editingProductId).set(data,{merge:true}) : shopCol('products').add(data);
+  p.then(()=>{ showToast('Produit enregistré','ok'); closeModal('productModal'); }).catch(()=> showToast("Erreur d'enregistrement",'err'));
+});
+
+function escapeHtml(s){ const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+/* =====================================================================
+   PARAMÈTRES DU MAGASIN
+===================================================================== */
+function refreshStoreDisplay(){
+  document.getElementById('brandName').textContent = STORE.name;
+  const loginTitle = document.getElementById('loginStoreName');
+  if(loginTitle) loginTitle.textContent = STORE.name;
+  if(document.getElementById('panel-parametres').classList.contains('active')) fillStoreForm();
+  applyPaperSize();
+}
+/* Applique le format de papier choisi (A4 / A5 / ticket thermique) aux impressions */
+function applyPaperSize(){
+  const size = STORE.paperSize || 'A5';
+  const dims = { A4:{page:'A4', margin:'15mm', width:'210mm'}, A5:{page:'A5', margin:'10mm', width:'148mm'},
+    thermal80:{page:'80mm auto', margin:'3mm', width:'80mm'}, thermal58:{page:'58mm auto', margin:'2mm', width:'58mm'} }[size] || { page:'A5', margin:'10mm', width:'148mm' };
+  let styleEl = document.getElementById('dynamicPrintStyle');
+  if(!styleEl){ styleEl = document.createElement('style'); styleEl.id = 'dynamicPrintStyle'; document.head.appendChild(styleEl); }
+  const isThermal = size.indexOf('thermal') === 0;
+  styleEl.textContent = `
+    @page{ size:${dims.page}; margin:${dims.margin}; }
+    @media print{
+      #invoiceModal.active .modal, #returnInvoiceModal.active .modal{ width:100%; max-width:${dims.width}; }
+      ${isThermal ? `
+        #invoiceModal.active .invoice-paper, #returnInvoiceModal.active .invoice-paper{ padding:6px 8px; }
+        #invoiceModal.active .inv-store .display, #returnInvoiceModal.active .inv-store .display{ font-size:13px; }
+        #invoiceModal.active .inv-table, #returnInvoiceModal.active .inv-table{ font-size:11px; }
+        #invoiceModal.active .inv-totals .trow.grand, #returnInvoiceModal.active .inv-totals .trow.grand{ font-size:13px; }
+      ` : ''}
+    }
+  `;
+}
+function fillStoreForm(){
+  document.getElementById('st_name').value = STORE.name || '';
+  document.getElementById('st_address').value = STORE.address || '';
+  document.getElementById('st_phone').value = STORE.phone || '';
+  document.getElementById('st_social').value = STORE.social || '';
+  document.getElementById('st_paper').value = STORE.paperSize || 'A5';
+  document.getElementById('st_pointValue').value = STORE.pointValue || 100;
+  document.getElementById('st_trackUrl').value = STORE.trackBaseUrl || '';
+  renderLogoPreview(STORE.logo || '');
+  pendingLogo = undefined;
+}
+/* Aperçu + gestion de l'upload du logo (le client/gérant définit son propre logo ici) */
+let pendingLogo; // undefined = pas de changement, '' = supprimer, sinon nouvelle dataURL
+function renderLogoPreview(src){
+  const box = document.getElementById('st_logo_preview');
+  box.innerHTML = src ? `<img src="${src}" alt="logo" style="max-width:90px;max-height:90px;display:block;border:1px solid var(--line);border-radius:8px;padding:4px;background:#fff;">` : `<div style="font-size:12px;color:var(--ink-soft);">Aucun logo défini</div>`;
+}
+document.getElementById('st_logo_file').addEventListener('change', (e)=>{
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  const img = new Image();
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    img.onload = ()=>{
+      // Redimensionne/compresse côté client pour rester léger dans Firestore
+      const maxDim = 300;
+      let w = img.width, h = img.height;
+      if(w > maxDim || h > maxDim){
+        if(w > h){ h = Math.round(h * maxDim / w); w = maxDim; }
+        else { w = Math.round(w * maxDim / h); h = maxDim; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0,0,w,h);
+      ctx.drawImage(img, 0, 0, w, h);
+      pendingLogo = canvas.toDataURL('image/jpeg', 0.82);
+      renderLogoPreview(pendingLogo);
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+document.getElementById('st_logo_remove').addEventListener('click', ()=>{
+  pendingLogo = '';
+  renderLogoPreview('');
+  document.getElementById('st_logo_file').value = '';
+});
+document.getElementById('saveStoreBtn').addEventListener('click', ()=>{
+  if(needsDb()) return;
+  const name = document.getElementById('st_name').value.trim();
+  if(!name){ showToast('Le nom du magasin est requis','err'); return; }
+  const pointValue = num(document.getElementById('st_pointValue').value) || 0;
+  const data = {
+    name,
+    address: document.getElementById('st_address').value.trim(),
+    phone: document.getElementById('st_phone').value.trim(),
+    social: document.getElementById('st_social').value.trim(),
+    paperSize: document.getElementById('st_paper').value,
+    pointValue,
+    trackBaseUrl: document.getElementById('st_trackUrl').value.trim()
+  };
+  if(pendingLogo !== undefined) data.logo = pendingLogo;
+  shopCol('meta').doc('store').set(data, { merge:true })
+    .then(()=>{ showToast('Informations du magasin enregistrées','ok'); pendingLogo = undefined; })
+    .catch(()=> showToast("Erreur d'enregistrement",'err'));
+});
+
+/* =====================================================================
+   UTILISATEURS (employés / administrateurs)
+===================================================================== */
+function renderUsersTable(){
+  const body = document.getElementById('usersTableBody');
+  const f = (document.getElementById('userSearch').value||'').toLowerCase();
+  const list = users.filter(u=> !f || (u.id||'').toLowerCase().includes(f) || (u.displayName||'').toLowerCase().includes(f));
+  body.innerHTML = '';
+  document.getElementById('usersEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(u=>{
+    const tr = document.createElement('tr');
+    const created = u.createdAt && u.createdAt.toDate ? u.createdAt.toDate().toLocaleDateString('fr-FR') : '—';
+    const isSelf = currentUser && currentUser.id === u.id;
+    const label = (u.displayName ? escapeHtml(u.displayName)+' — ' : '') + escapeHtml(u.id||'');
+    const expired = u.expiryDate && u.expiryDate < todayKey();
+    let statusPill = u.active === false ? '<span class="pill warn">Inactif</span>' : '<span class="pill ok">Actif</span>';
+    if(u.active !== false && expired) statusPill = '<span class="pill warn">Expiré</span>';
+    const expiryLabel = u.expiryDate ? ' <span class="mono" style="font-size:11px;color:var(--muted,#8a8f98);">jusqu\'au '+escapeHtml(u.expiryDate)+'</span>' : '';
+    tr.innerHTML = `
+      <td>${label}${isSelf ? ' <span class="pill ok" style="margin-left:4px;">Vous</span>' : ''}</td>
+      <td>${u.role === 'admin' ? 'Administrateur' : 'Employé'}</td>
+      <td>${statusPill}${expiryLabel}</td>
+      <td class="mono">${created}</td>
+      <td><div class="row-actions">
+        <div class="icon-btn" data-edit="${u.id}" title="Modifier">✎</div>
+        <div class="icon-btn" data-del="${u.id}" title="Supprimer">✕</div>
+      </div></td>
+    `;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll('[data-edit]').forEach(el=> el.addEventListener('click', ()=> editUser(el.getAttribute('data-edit'))));
+  body.querySelectorAll('[data-del]').forEach(el=> el.addEventListener('click', ()=> deleteUser(el.getAttribute('data-del'))));
+}
+document.getElementById('userSearch').addEventListener('input', renderUsersTable);
+
+let editingUserId = null;
+document.getElementById('addUserBtn').addEventListener('click', ()=>{
+  editingUserId = null;
+  document.getElementById('userModalTitle').textContent = 'Nouvel utilisateur';
+  document.getElementById('uf_username').value = '';
+  document.getElementById('uf_password').value = '';
+  document.getElementById('uf_password').placeholder = 'Mot de passe';
+  document.getElementById('uf_displayName').value = '';
+  document.getElementById('uf_role').value = 'employee';
+  document.getElementById('uf_active').value = '1';
+  document.getElementById('uf_username').disabled = false;
+  openModal('userModal');
+});
+function editUser(id){
+  const u = users.find(x=> x.id === id);
+  if(!u) return;
+  editingUserId = id;
+  document.getElementById('userModalTitle').textContent = "Modifier l'utilisateur";
+  document.getElementById('uf_username').value = id;
+  document.getElementById('uf_username').disabled = true;
+  document.getElementById('uf_password').value = '';
+  document.getElementById('uf_password').placeholder = 'Laisser vide pour ne pas changer';
+  document.getElementById('uf_displayName').value = u.displayName || '';
+  document.getElementById('uf_role').value = u.role === 'admin' ? 'admin' : 'employee';
+  document.getElementById('uf_active').value = u.active === false ? '0' : '1';
+  openModal('userModal');
+}
+function deleteUser(id){
+  if(needsDb()) return;
+  const u = users.find(x=> x.id === id);
+  if(!u) return;
+  if(currentUser && currentUser.id === id){ showToast('Vous ne pouvez pas supprimer votre propre compte','err'); return; }
+  const remainingAdmins = users.filter(x=> x.role === 'admin' && x.id !== id).length;
+  if(u.role === 'admin' && remainingAdmins === 0){ showToast('Impossible de supprimer le dernier administrateur','err'); return; }
+  if(!confirm('Supprimer cet utilisateur ?')) return;
+  shopCol('accounts').doc(id).delete().then(()=> showToast('Utilisateur supprimé','ok')).catch(()=> showToast('Erreur','err'));
+}
+document.getElementById('saveUserBtn').addEventListener('click', async ()=>{
+  if(needsDb()) return;
+  const username = document.getElementById('uf_username').value.trim().toLowerCase();
+  const password = document.getElementById('uf_password').value;
+  const displayName = document.getElementById('uf_displayName').value.trim();
+  const role = document.getElementById('uf_role').value;
+  const active = document.getElementById('uf_active').value === '1';
+  if(!username || /\s/.test(username)){ showToast("Entrez un nom d'utilisateur valide (sans espace)",'err'); return; }
+  if(!editingUserId && users.some(u=> u.id === username)){ showToast('Ce compte existe déjà','err'); return; }
+  if(!editingUserId && !password){ showToast('Choisissez un mot de passe pour ce nouveau compte','err'); return; }
+  if(editingUserId && currentUser && currentUser.id === editingUserId && (role !== 'admin' || !active)){
+    showToast('Vous ne pouvez pas retirer vos propres droits d\'administrateur','err'); return;
+  }
+  if(editingUserId){
+    const existing = users.find(x=> x.id === editingUserId);
+    if(existing && existing.role === 'admin' && (role !== 'admin' || !active)){
+      const remainingAdmins = users.filter(x=> x.role === 'admin' && x.active !== false && x.id !== editingUserId).length;
+      if(remainingAdmins === 0){ showToast('Impossible de retirer le dernier administrateur actif','err'); return; }
+    }
+  }
+  const data = { role, active, displayName };
+  if(!editingUserId) data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
+  if(password) data.passwordHash = await hashPassword(password);
+  const p = shopCol('accounts').doc(editingUserId || username).set(data, { merge:true });
+  p.then(()=>{ showToast('Utilisateur enregistré','ok'); closeModal('userModal'); }).catch(()=> showToast("Erreur d'enregistrement",'err'));
+});
+
+/* =====================================================================
+   SCAN / RECHERCHE / PANIER
+===================================================================== */
+const scanInput = document.getElementById('scanInput');
+scanInput.addEventListener('input', ()=>{
+  const v = scanInput.value.trim();
+  renderProductGrid(v);
+  renderSearchResults(v);
+  if(v.length === 13 && /^[0-9]{13}$/.test(v)){
+    const p = products.find(x=> x.barcode === v);
+    if(p){ addToCart(p); scanInput.value=''; renderSearchResults(''); renderProductGrid(''); }
+    else { showToast('Aucun produit avec ce code-barres','err'); }
+    return;
+  }
+  // Reconnaissance directe d'un code client (ex: C0004) tapé dans la barre principale
+  const cMatch = clients.find(x=> (x.code||'').toLowerCase() === v.toLowerCase());
+  if(cMatch && v.length >= 5){
+    selectClient(cMatch);
+    showToast('Client sélectionné : '+cMatch.name, 'ok');
+    scanInput.value=''; renderSearchResults(''); renderProductGrid('');
+  }
+});
+scanInput.addEventListener('keydown', (e)=>{
+  if(e.key !== 'Enter') return;
+  const raw = scanInput.value.trim();
+
+  // Un produit surligné avec ↑ ↓ : Entrée l'ouvre pour choisir la quantité
+  const hl = activeKbEl();
+  if(hl && hl._p){ pickProduct(hl._p); return; }
+  if(!raw) return;
+
+  // Code facture (6 chiffres, ex : 000012) -> ouvre la facture pour un éventuel retour
+  let invM = raw.match(/^F\s*(\d+)$/i);
+  if(!invM && /^\d{6,7}$/.test(raw) && !products.some(x=> x.barcode === raw) && (findSaleByCode(raw) || !products.some(x=> (x.barcode||'').includes(raw)))) invM = [raw, raw];
+  if(invM && (findSaleByCode(invM[1]) || /^\d+$/.test(invM[1]))){
+    openInvoiceByCode(invM[1]);
+    scanInput.value=''; renderSearchResults(''); renderProductGrid('');
+    return;
+  }
+
+  // Sélection d'un client par son code (ex: C0004) directement depuis la barre de scan
+  const cMatch = clients.find(x=> (x.code||'').toLowerCase() === raw.toLowerCase());
+  if(cMatch){
+    selectClient(cMatch);
+    showToast('Client sélectionné : '+cMatch.name, 'ok');
+    scanInput.value=''; renderSearchResults(''); renderProductGrid('');
+    return;
+  }
+
+  // Motif "*3" -> modifie la quantité du dernier article ajouté au ticket
+  let m = raw.match(/^\*(\d+)$/);
+  if(m){
+    const qty = parseInt(m[1], 10);
+    if(cart.length && qty > 0){
+      const ti = (selectedLine >= 0 && cart[selectedLine]) ? selectedLine : cart.length-1;
+      cart[ti].qty = qty;
+      selectedLine = -1;
+      renderCart();
+      showToast(cart[ti].name+' : quantité mise à jour → '+qty, 'ok');
+    } else if(!cart.length){
+      showToast('Ajoutez d\'abord un produit avant de fixer la quantité','err');
+    }
+    scanInput.value=''; renderSearchResults(''); renderProductGrid('');
+    return;
+  }
+
+  // Motif "3*code" ou "3*nom" -> ajoute directement le produit avec la quantité voulue
+  m = raw.match(/^(\d+)\*(.+)$/);
+  if(m){
+    const qty = parseInt(m[1], 10);
+    const code = m[2].trim().toLowerCase();
+    const p = products.find(x=> x.barcode === m[2].trim()) || products.find(x=> (x.name||'').toLowerCase() === code);
+    if(p){ addToCart(p, qty); }
+    else { showToast('Produit introuvable pour ce code/nom','err'); }
+    scanInput.value=''; renderSearchResults(''); renderProductGrid('');
+    return;
+  }
+
+  // Scan / saisie normale d'un code-barres
+  const p = products.find(x=> x.barcode === raw);
+  if(p){ addToCart(p); scanInput.value=''; renderSearchResults(''); renderProductGrid(''); return; }
+
+  // Recherche par nom : Entrée choisit le premier résultat puis demande la quantité
+  const fl = raw.toLowerCase();
+  const first = products.find(x=> (x.name||'').toLowerCase().includes(fl) || (x.barcode||'').includes(fl));
+  if(first){ pickProduct(first); }
+  else { showToast('Aucun produit trouvé','err'); }
+});
+
+/* ---- Navigation clavier ↑ ↓ dans les résultats / la grille ---- */
+let kbIndex = -1;
+function kbItems(){
+  const f = scanInput.value.trim();
+  return Array.from(document.querySelectorAll(f ? '#searchResults .sr-item' : '#productGrid .prod-tile'));
+}
+function activeKbEl(){ return document.querySelector('#searchResults .kb-active, #productGrid .kb-active'); }
+function setKb(i){
+  document.querySelectorAll('.kb-active').forEach(el=> el.classList.remove('kb-active'));
+  const items = kbItems();
+  if(!items.length){ kbIndex = -1; return; }
+  kbIndex = (i + items.length) % items.length;
+  items[kbIndex].classList.add('kb-active');
+  items[kbIndex].scrollIntoView({ block:'nearest' });
+}
+scanInput.addEventListener('keydown', (e)=>{
+  if(e.key === 'ArrowDown'){ e.preventDefault(); setKb(kbIndex + 1); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); setKb(kbIndex <= 0 ? kbItems().length - 1 : kbIndex - 1); }
+  else if(e.key === 'Escape'){ scanInput.value=''; renderSearchResults(''); renderProductGrid(''); kbIndex = -1; }
+});
+scanInput.addEventListener('input', ()=>{ kbIndex = -1; });
+
+/* Raccourcis clavier globaux : F2 encaisser, F4 imprimer la facture */
+document.addEventListener('keydown', (e)=>{
+  if(document.getElementById('app').style.display === 'none') return;
+  const active = document.activeElement;
+  const typingElsewhere = active && (active.tagName === 'INPUT' || active.tagName === 'SELECT') && active.id !== 'scanInput';
+  if(typingElsewhere) return;
+
+  if(e.key === 'F2'){
+    e.preventDefault();
+    const btn = document.getElementById('finalizeBtn');
+    if(btn && !btn.disabled) btn.click();
+    else showToast('Ticket vide — rien à encaisser','err');
+  }
+  if(e.key === 'F4'){
+    e.preventDefault();
+    if(document.getElementById('invoiceModal').classList.contains('active')){ if(!invoiceBlocked(currentInvoiceSale)) window.print(); }
+    else showToast('Aucune facture ouverte à imprimer','err');
+  }
+});
+
+function renderSearchResults(filter){
+  const box = document.getElementById('searchResults');
+  if(!filter){ box.innerHTML=''; return; }
+  const f = filter.toLowerCase();
+  const list = products.filter(p=> (p.name||'').toLowerCase().includes(f) || (p.barcode||'').includes(f)).slice(0,8);
+  box.innerHTML = '';
+  list.forEach(p=>{
+    const row = document.createElement('div');
+    row.className = 'sr-item';
+    row.innerHTML = `<span class="nm">${escapeHtml(p.name)}</span><span class="meta">${fmt(p.price)} · ${escapeHtml(p.barcode||'')}</span>`;
+    row._p = p;
+    row.addEventListener('click', ()=> pickProduct(p));
+    box.appendChild(row);
+  });
+}
+
+function addToCart(p, qty){
+  qty = qty && qty > 0 ? qty : 1;
+  const existing = cart.find(l=> l.id === p.id);
+  if(existing){ existing.qty += qty; }
+  else { cart.push({ id: p.id, name: p.name, price: p.price, qty: qty, barcode: p.barcode || '' }); }
+  renderCart();
+  showToast(p.name + ' ajouté (×'+qty+')', 'ok');
+}
+/* ---- Choix d'un produit avec saisie de la quantité ---- */
+function askQtyEnabled(){ const t = document.getElementById('askQtyToggle'); return !t || t.checked; }
+(function(){
+  const t = document.getElementById('askQtyToggle');
+  if(!t) return;
+  try{ const v = localStorage.getItem('kayan_askQty'); if(v !== null) t.checked = (v === '1'); }catch(e){}
+  t.addEventListener('change', ()=>{ try{ localStorage.setItem('kayan_askQty', t.checked ? '1' : '0'); }catch(e){} });
+})();
+function resetScanBar(){
+  scanInput.value=''; renderSearchResults(''); renderProductGrid(''); kbIndex = -1;
+  scanInput.focus();
+}
+function pickProduct(p){
+  if(askQtyEnabled()){ openQtyPicker(p); }
+  else { addToCart(p); resetScanBar(); }
+}
+let qpProduct = null;
+const qpInput = document.getElementById('qpInput');
+function updateQpWarn(){
+  const warn = document.getElementById('qpWarn');
+  if(!qpProduct){ warn.textContent=''; return; }
+  const q = parseInt(qpInput.value, 10) || 0;
+  const inCart = (cart.find(l=> l.id === qpProduct.id) || {}).qty || 0;
+  warn.textContent = (qpProduct.stock !== undefined && q + inCart > qpProduct.stock) ? 'Attention : dépasse le stock disponible ('+qpProduct.stock+')' : '';
+}
+function openQtyPicker(p){
+  qpProduct = p;
+  const inCart = cart.find(l=> l.id === p.id);
+  document.getElementById('qpName').textContent = p.name || '';
+  document.getElementById('qpMeta').textContent = fmt(p.price) + (p.stock !== undefined ? ' · Stock : '+p.stock : '') + (inCart ? ' · Déjà au ticket : '+inCart.qty : '');
+  qpInput.value = 1;
+  updateQpWarn();
+  openModal('qtyModal');
+  setTimeout(()=>{ qpInput.focus(); qpInput.select(); }, 30);
+}
+function closeQtyPicker(){ closeModal('qtyModal'); qpProduct = null; setTimeout(()=> scanInput.focus(), 0); }
+function confirmQtyPicker(){
+  if(!qpProduct) return;
+  const q = parseInt(qpInput.value, 10);
+  if(!(q > 0) || q > 9999){ showToast('Quantité invalide','err'); qpInput.value = 1; qpInput.select(); return; }
+  addToCart(qpProduct, q);
+  closeModal('qtyModal'); qpProduct = null;
+  resetScanBar();
+}
+qpInput.addEventListener('input', updateQpWarn);
+qpInput.addEventListener('keydown', (e)=>{
+  if(e.key === 'Enter'){ e.preventDefault(); confirmQtyPicker(); }
+  else if(e.key === 'Escape'){ e.preventDefault(); closeQtyPicker(); }
+});
+document.getElementById('qpOk').addEventListener('click', confirmQtyPicker);
+document.querySelectorAll('.qp-quick [data-q]').forEach(b=> b.addEventListener('click', ()=>{ qpInput.value = b.getAttribute('data-q'); confirmQtyPicker(); }));
+document.querySelectorAll('[data-close="qtyModal"]').forEach(el=> el.addEventListener('click', ()=>{ qpProduct = null; setTimeout(()=> scanInput.focus(), 0); }));
+
+document.getElementById('manualAddBtn').addEventListener('click', ()=>{
+  document.getElementById('mf_name').value=''; document.getElementById('mf_price').value=''; document.getElementById('mf_qty').value=1;
+  openModal('manualModal');
+});
+document.getElementById('addManualBtn').addEventListener('click', ()=>{
+  const name = document.getElementById('mf_name').value.trim();
+  const price = num(document.getElementById('mf_price').value);
+  const qty = num(document.getElementById('mf_qty').value) || 1;
+  if(!name || price <= 0){ showToast('Description et prix requis','err'); return; }
+  cart.push({ id: 'manual-'+Date.now(), name, price, qty, manual:true });
+  renderCart();
+  closeModal('manualModal');
+});
+
+let pointsToRedeem = 0;
+function cartSubtotal(){ return cart.reduce((s,l)=> s + l.price*l.qty, 0); }
+function maxRedeemablePoints(){
+  if(!selectedClient) return 0;
+  const pv = STORE.pointValue || 0;
+  if(pv <= 0) return 0;
+  const byPoints = selectedClient.points || 0;
+  const byAmount = Math.floor(cartSubtotal() / pv);
+  return Math.max(0, Math.min(byPoints, byAmount));
+}
+function discountAmount(){ return pointsToRedeem * (STORE.pointValue || 0); }
+/* Affiche la zone d'utilisation des points de fidélité du client sélectionné, si applicable */
+function renderLoyaltyRedeemBox(){
+  const box = document.getElementById('loyaltyRedeemBox');
+  if(!selectedClient || !(selectedClient.points > 0) || !(STORE.pointValue > 0) || !cart.length){
+    box.innerHTML = '';
+    return;
+  }
+  const maxPts = maxRedeemablePoints();
+  box.innerHTML = `
+    <div style="border:1px solid var(--line);border-radius:8px;padding:9px 12px;margin-top:8px;background:var(--paper-dim);">
+      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;">
+        <span>Points disponibles : <b>${selectedClient.points||0}</b></span>
+        <span class="mono" style="color:var(--ink-soft);">1 pt = ${fmt(STORE.pointValue)}</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input type="number" id="redeemPointsInput" min="0" max="${maxPts}" value="${pointsToRedeem}" style="flex:1;padding:7px 10px;border:1px solid var(--line);border-radius:6px;font-size:13px;" placeholder="0">
+        <button type="button" class="btn btn-ghost btn-sm" id="redeemMaxBtn">Max (${maxPts})</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('redeemPointsInput').addEventListener('input', (e)=>{
+    let v = parseInt(e.target.value, 10); if(isNaN(v) || v < 0) v = 0;
+    if(v > maxPts) v = maxPts;
+    pointsToRedeem = v;
+    updatePaySummary();
+    updateDiscountDisplay();
+  });
+  document.getElementById('redeemMaxBtn').addEventListener('click', ()=>{
+    pointsToRedeem = maxPts;
+    renderLoyaltyRedeemBox();
+    updatePaySummary();
+    updateDiscountDisplay();
+  });
+}
+function updateDiscountDisplay(){
+  const discount = discountAmount();
+  const row = document.getElementById('sumDiscountRow');
+  if(discount > 0){
+    row.style.display = '';
+    document.getElementById('sumDiscount').textContent = '-' + fmt(discount);
+  } else {
+    row.style.display = 'none';
+  }
+  document.getElementById('sumTotal').textContent = fmt(Math.max(0, cartSubtotal() - discount));
+}
+function selectLine(idx){
+  selectedLine = (selectedLine === idx) ? -1 : idx;
+  renderCart();
+  if(selectedLine >= 0){
+    scanInput.value = '*'; scanInput.focus();
+    scanInput.setSelectionRange(1,1);
+    showToast('Tapez la quantité : *2, *4 ... puis Entrée', 'ok');
+  } else { scanInput.value=''; }
+}
+function renderCart(){
+  if(selectedLine >= cart.length) selectedLine = -1;
+  const box = document.getElementById('cartLines');
+  if(!cart.length){
+    box.innerHTML = '<div class="ticket-empty">Ticket vide — scannez un produit pour commencer</div>';
+  } else {
+    box.innerHTML = '';
+    cart.forEach((l, idx)=>{
+      const row = document.createElement('div');
+      row.className = 'tline' + (idx === selectedLine ? ' sel' : '');
+      row.innerHTML = `
+        <div class="desc">
+          <div class="n" data-sel="${idx}" title="Cliquez puis tapez *quantité">${escapeHtml(l.name)}</div>
+          <div class="q qty-ctrl">
+            <button type="button" data-dec="${idx}">−</button>
+            <input type="number" class="qv-input" min="1" step="1" inputmode="numeric" value="${l.qty}" data-qin="${idx}" title="Cliquez pour saisir la quantité">
+            <button type="button" data-inc="${idx}">+</button>
+            <span style="margin-left:4px;">× ${fmt(l.price)}</span>
+          </div>
+        </div>
+        <div class="amt">${fmt(l.price*l.qty)}<span class="rm" data-idx="${idx}">✕</span></div>
+      `;
+      box.appendChild(row);
+    });
+    box.querySelectorAll('[data-sel]').forEach(el=>{
+      el.addEventListener('click', ()=> selectLine(parseInt(el.getAttribute('data-sel'))));
+    });
+    box.querySelectorAll('[data-idx]').forEach(el=>{
+      el.addEventListener('click', ()=>{ cart.splice(parseInt(el.getAttribute('data-idx')),1); renderCart(); });
+    });
+    box.querySelectorAll('[data-inc]').forEach(el=>{
+      el.addEventListener('click', ()=> changeQty(parseInt(el.getAttribute('data-inc')), 1));
+    });
+    box.querySelectorAll('[data-dec]').forEach(el=>{
+      el.addEventListener('click', ()=> changeQty(parseInt(el.getAttribute('data-dec')), -1));
+    });
+    box.querySelectorAll('[data-qin]').forEach(el=>{
+      el.addEventListener('focus', ()=> el.select());
+      el.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter'){ e.preventDefault(); el.blur(); document.getElementById('scanInput').focus(); }
+      });
+      el.addEventListener('change', ()=>{
+        const i = parseInt(el.getAttribute('data-qin'));
+        const q = parseInt(el.value, 10);
+        if(cart[i] && q > 0 && q <= 9999) cart[i].qty = q;
+        renderCart();
+      });
+    });
+  }
+  const subtotal = cartSubtotal();
+  document.getElementById('sumSubtotal').textContent = fmt(subtotal);
+  const maxPts = maxRedeemablePoints();
+  if(pointsToRedeem > maxPts) pointsToRedeem = maxPts;
+  renderLoyaltyRedeemBox();
+  updateDiscountDisplay();
+  if(!paidManuallyEdited){
+    const dueNow = Math.max(0, subtotal - discountAmount());
+    amountPaidInput.value = (orderType === 'wait') ? '' : (dueNow > 0 ? dueNow : '');
+  }
+  updatePaySummary();
+}
+document.getElementById('clearCartBtn').addEventListener('click', ()=>{
+  cart = []; selectedLine = -1; setOrderType('quick'); selectedPaymentMethod = null; paidManuallyEdited = false; pointsToRedeem = 0;
+  document.querySelectorAll('.pay-method-btn').forEach(b=> b.classList.remove('selected'));
+  renderCart();
+});
+
+/* Type de commande : achat rapide / achat avec préparation */
+function setOrderType(t){
+  orderType = t;
+  document.querySelectorAll('.ot-btn').forEach(b=> b.classList.toggle('sel', b.getAttribute('data-ot') === t));
+  const hint = document.getElementById('otHint');
+  if(hint) hint.textContent = t === 'wait'
+    ? "La commande s'affiche sur l'écran TV. Paiement possible au retrait — la facture ne s'imprime qu'une fois payée."
+    : "Vente immédiate : non envoyée à l'écran TV, facture affichée tout de suite.";
+  const btn = document.getElementById('finalizeBtn');
+  btn.textContent = t === 'wait' ? 'Envoyer à la préparation' : 'Encaisser la vente';
+  if(t === 'wait' && !paidManuallyEdited) amountPaidInput.value = '';
+  else if(t === 'quick' && !paidManuallyEdited){ const due = Math.max(0, cartSubtotal() - discountAmount()); amountPaidInput.value = due > 0 ? due : ''; }
+  updatePaySummary();
+}
+document.querySelectorAll('.ot-btn').forEach(b=> b.addEventListener('click', ()=> setOrderType(b.getAttribute('data-ot'))));
+
+/* Sélection du mode de paiement */
+document.querySelectorAll('.pay-method-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    selectedPaymentMethod = btn.getAttribute('data-method');
+    document.querySelectorAll('.pay-method-btn').forEach(b=> b.classList.toggle('selected', b===btn));
+  });
+});
+
+/* Ajuster la quantité d'une ligne du ticket avec +/- */
+function changeQty(idx, delta){
+  const line = cart[idx];
+  if(!line) return;
+  line.qty += delta;
+  if(line.qty <= 0){ cart.splice(idx,1); }
+  renderCart();
+}
+
+/* Client selection */
+const clientSearchInput = document.getElementById('clientSearchInput');
+clientSearchInput.addEventListener('input', ()=>{
+  const f = clientSearchInput.value.trim().toLowerCase();
+  const dd = document.getElementById('clientDD');
+  if(!f){ dd.style.display='none'; dd.innerHTML=''; return; }
+  const list = clients.filter(c=> (c.name||'').toLowerCase().includes(f) || (c.phone||'').includes(f) || (c.code||'').toLowerCase().includes(f)).slice(0,8);
+  dd.innerHTML = '';
+  if(!list.length){ dd.style.display='none'; return; }
+  list.forEach(c=>{
+    const item = document.createElement('div');
+    item.className = 'client-dd-item';
+    const bal = c.balance || 0;
+    item.innerHTML = `<div>${escapeHtml(c.name)} <span class="mono" style="color:var(--ink-soft);font-size:11px;">${c.code}</span></div><div class="bal ${bal>0?'debt':''}">${bal>0? 'Doit '+fmt(bal) : (bal<0? 'Avoir '+fmt(-bal) : 'Solde à jour')}</div>`;
+    item.addEventListener('click', ()=>{ selectClient(c); dd.style.display='none'; clientSearchInput.value=''; });
+    dd.appendChild(item);
+  });
+  dd.style.display = 'block';
+});
+function selectClient(c){
+  selectedClient = c;
+  pointsToRedeem = 0;
+  const box = document.getElementById('selectedClientBox');
+  const bal = c.balance || 0;
+  box.innerHTML = `<div class="client-box"><span>${escapeHtml(c.name)} — <span class="mono">${c.code}</span>${bal>0? ' · Doit '+fmt(bal):''}</span><span class="x" id="unsetClient">✕</span></div>`;
+  document.getElementById('unsetClient').addEventListener('click', ()=>{
+    selectedClient=null; pointsToRedeem = 0; box.innerHTML='';
+    renderLoyaltyRedeemBox(); updateDiscountDisplay(); updatePaySummary();
+  });
+  renderLoyaltyRedeemBox();
+  updateDiscountDisplay();
+  updatePaySummary();
+}
+
+/* Paiement */
+const amountPaidInput = document.getElementById('amountPaidInput');
+amountPaidInput.addEventListener('input', ()=>{ paidManuallyEdited = true; updatePaySummary(); });
+function updatePaySummary(){
+  const total = Math.max(0, cartSubtotal() - discountAmount());
+  const paid = num(amountPaidInput.value);
+  const summary = document.getElementById('paySummary');
+  const finalizeBtn = document.getElementById('finalizeBtn');
+  if(!cart.length){ summary.innerHTML=''; finalizeBtn.disabled = true; return; }
+  let html = '';
+  const diff = paid - total;
+  if(diff < 0 && orderType === 'wait'){
+    html += `<div class="trow reste"><span>À payer au retrait</span><span class="mono">${fmt(-diff)}</span></div>`;
+    if(selectedClient) html += `<div style="font-size:11px;color:var(--ink-soft);margin-top:4px;">✔ Sera noté sur le compte de ${escapeHtml(selectedClient.name)} (paiement ultérieur)</div>`;
+  } else if(diff < 0){
+    html += `<div class="trow reste"><span>Reste à payer</span><span class="mono">${fmt(-diff)}</span></div>`;
+  } else if(diff > 0){
+    html += `<div class="trow rendu"><span>Monnaie à rendre</span><span class="mono">${fmt(diff)}</span></div>`;
+  } else if(paid > 0) {
+    html += `<div class="trow" style="color:var(--ok);font-weight:600;"><span>Paiement exact</span><span class="mono">0 DA</span></div>`;
+  }
+  summary.innerHTML = html;
+  finalizeBtn.disabled = false;
+}
+
+/* Finaliser la vente */
+document.getElementById('finalizeBtn').addEventListener('click', async ()=>{
+  if(!cart.length) return;
+  if(needsDb()) return;
+  const subtotal = cartSubtotal();
+  const discount = discountAmount();
+  const redeemedPoints = pointsToRedeem;
+  const total = Math.max(0, subtotal - discount);
+  const paid = num(amountPaidInput.value);
+  const remaining = Math.max(0, total - paid);
+  const changeDue = Math.max(0, paid - total);
+  const isWait = orderType === 'wait';
+  // Commande en attente non payée : pas de dette client, la facture reste bloquée jusqu'au paiement
+  const awaitingPayment = isWait && remaining > 0;
+  // Client sélectionné + commande non payée : le montant est noté sur son compte (paiement ultérieur)
+  const debtRecorded = awaitingPayment && !!selectedClient;
+  const btn = document.getElementById('finalizeBtn');
+  btn.disabled = true; btn.textContent = 'Enregistrement...';
+
+  const saleData = {
+    items: cart.map(l=> ({ id:l.id, name:l.name, price:l.price, qty:l.qty, barcode:l.barcode||'' })),
+    total, paid, remaining,
+    discount: discount || 0,
+    pointsUsed: redeemedPoints || 0,
+    paymentMethod: selectedPaymentMethod || null,
+    clientId: selectedClient ? selectedClient.id : null,
+    clientName: selectedClient ? selectedClient.name : null,
+    orderType: isWait ? 'wait' : 'quick',
+    awaitingPayment: awaitingPayment,
+    debtRecorded: debtRecorded,
+    // Achat rapide : jamais envoyé à l'écran (statut « terminé ») · achat avec préparation : « reçue » → écran TV
+    status: isWait ? 'received' : 'done',
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    dateKey: todayKey()
+  };
+
+  try{
+    saleData.invoiceNumber = await getNextInvoiceNumber();
+    saleData.returnCode = await genReturnCode();
+    const docRef = await shopCol('sales').add(saleData);
+    saleData.id = docRef.id;
+    // Document public de suivi (sans prix, sans nom de client) lisible via le QR
+    try{ await syncTracking(saleData, saleData.status); } catch(te){ console.error('Suivi non enregistré', te); }
+
+    // Stock update
+    const batch = db.batch();
+    cart.forEach(l=>{
+      if(l.manual) return;
+      const prod = products.find(p=> p.id === l.id);
+      if(prod && prod.stock !== undefined){
+        batch.set(shopCol('products').doc(l.id), { stock: Math.max(0, (prod.stock||0) - l.qty) }, { merge:true });
+      }
+    });
+    await batch.commit();
+
+    // Client balance update (crédit/dette) + points de fidélité (gagnés sur le total encaissé, moins les points utilisés)
+    if(selectedClient){
+      const earnedPoints = awaitingPayment ? 0 : computePoints(total); // points gagnés au paiement si en attente
+      const updateData = {};
+      if(remaining > 0 && (!awaitingPayment || debtRecorded)) updateData.balance = (selectedClient.balance||0) + remaining;
+      const newPoints = (selectedClient.points||0) - redeemedPoints + earnedPoints;
+      if(redeemedPoints > 0 || earnedPoints > 0) updateData.points = Math.max(0, newPoints);
+      if(Object.keys(updateData).length){
+        await shopCol('clients').doc(selectedClient.id).set(updateData, { merge:true });
+      }
+    }
+
+    if(awaitingPayment){
+      showToast('Commande '+invoiceLabel(saleData, saleData.id)+' envoyée à la préparation — facture après paiement','ok');
+    } else {
+      showInvoice(saleData);
+    }
+    cart = []; selectedClient = null; selectedPaymentMethod = null; paidManuallyEdited = false; pointsToRedeem = 0;
+    document.getElementById('selectedClientBox').innerHTML = '';
+    document.getElementById('loyaltyRedeemBox').innerHTML = '';
+    document.querySelectorAll('.pay-method-btn').forEach(b=> b.classList.remove('selected'));
+    amountPaidInput.value = '';
+    renderCart();
+    if(!awaitingPayment) showToast(isWait ? 'Commande payée et envoyée à la préparation' : 'Vente enregistrée','ok');
+    setOrderType('quick');
+    renderPendingStrip();
+  } catch(e){
+    console.error(e);
+    showToast("Erreur lors de l'enregistrement",'err');
+  } finally {
+    btn.textContent = orderType === 'wait' ? 'Envoyer à la préparation' : 'Encaisser la vente';
+    btn.disabled = false;
+  }
+});
+
+/* Libellés des différents documents imprimables */
+function documentTitle(docType){
+  return { facture:'Facture', ticket:'Ticket de caisse', bon_livraison:'Bon de livraison', bon_commande:'Bon de commande' }[docType] || 'Facture';
+}
+/* Construit le HTML d'un document de vente (facture / ticket de caisse / bon de livraison / bon de commande)
+   à partir des mêmes données de vente — seule la mise en forme change selon docType. */
+function buildDocumentHtml(sale, docType, now){
+  const d = now || new Date();
+  const isDelivery = docType === 'bon_livraison';
+  const isOrder = docType === 'bon_commande';
+  const isTicket = docType === 'ticket';
+  const showPrices = !isDelivery;
+  const rows = (sale.items||[]).map(it=>{
+    if(!showPrices){
+      return `<tr><td>${escapeHtml(it.name)}</td><td class="mono" style="text-align:center;">${it.qty}</td></tr>`;
+    }
+    return `<tr><td>${escapeHtml(it.name)}<br><span class="mono" style="font-size:10.5px;color:var(--ink-soft);">${it.qty} × ${fmt(it.price)}</span></td><td class="mono" style="text-align:right;">${fmt(it.price*it.qty)}</td></tr>`;
+  }).join('');
+  const headHtml = showPrices ? '<th>Article</th><th style="text-align:right;">Montant</th>' : '<th>Article</th><th style="text-align:center;">Qté</th>';
+  const payMethodLabel = sale.paymentMethod === 'carte' ? 'Carte bancaire' : (sale.paymentMethod === 'especes' ? 'Espèces' : '');
+  let totalsHtml = '';
+  if(showPrices){
+    const brutTotal = (sale.total||0) + (sale.discount||0);
+    totalsHtml = `<div class="inv-totals">
+      ${sale.discount ? `
+        <div class="trow"><span>Sous-total</span><span class="mono">${fmt(brutTotal)}</span></div>
+        <div class="trow" style="color:var(--ok);"><span>Remise (points fidélité)</span><span class="mono">-${fmt(sale.discount)}</span></div>
+      ` : ''}
+      ${!isOrder && sale.paid > sale.total ? `
+        <div class="trow"><span>Montant payé</span><span class="mono">${fmt(sale.paid)}</span></div>
+        <div class="trow" style="color:var(--ok);"><span>Monnaie rendue</span><span class="mono">${fmt(sale.paid-sale.total)}</span></div>
+      ` : (!isOrder && sale.paid > 0 && sale.paid < sale.total ? `
+        <div class="trow"><span>Montant payé</span><span class="mono">${fmt(sale.paid)}</span></div>
+        <div class="trow" style="color:var(--warn);"><span>Reste à payer</span><span class="mono">${fmt(sale.remaining)}</span></div>
+      ` : '')}
+      <div class="trow grand"><span>TOTAL</span><span class="mono">${fmt(sale.total)}</span></div>
+    </div>`;
+  }
+  let signHtml = '';
+  if(isDelivery || isOrder){
+    signHtml = `<div style="display:flex;justify-content:space-between;margin-top:30px;font-size:11px;">
+      <div>${isDelivery ? 'Livré par' : 'Établi par'} : ____________________</div>
+      <div>${isDelivery ? 'Reçu par (client)' : 'Signature client'} : ____________________</div>
+    </div>`;
+  }
+  return `
+    <div class="inv-store">
+      ${STORE.logo ? `<img src="${STORE.logo}" alt="logo" style="max-width:${isTicket?60:90}px;max-height:${isTicket?60:90}px;display:block;margin:0 auto 8px;">` : ''}
+      <div class="display">${STORE.name}</div>
+      <div class="meta">${escapeHtml(STORE.address)}</div>
+      <div class="meta">${STORE.phone} · ${STORE.social}</div>
+    </div>
+    <h3 style="text-align:center;text-transform:uppercase;font-size:13px;letter-spacing:.05em;margin:8px 0 10px;">${documentTitle(docType)}</h3>
+    <div class="inv-meta"><span>${d.toLocaleDateString('fr-FR')} ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span><span>N° ${escapeHtml(invoiceLabel(sale, sale.id))}</span></div>
+    <div class="inv-meta" style="margin-top:-6px;"><span>Client : ${sale.clientName ? escapeHtml(sale.clientName) : 'Client de passage'}</span><span>${!isTicket && payMethodLabel ? escapeHtml(payMethodLabel) : ''}</span></div>
+    <table class="inv-table"><thead><tr>${headHtml}</tr></thead><tbody>${rows}</tbody></table>
+    ${totalsHtml}
+    ${signHtml}
+    ${invoiceCodeHtml(sale)}
+    ${trackingQrHtml(sale)}
+    <div class="inv-foot">Merci de votre confiance</div>
+  `;
+}
+/* Dimensions (mm) du papier choisi dans Paramètres, pour l'export PDF */
+function paperDimsMm(){
+  const size = STORE.paperSize || 'A5';
+  return { A4:{w:210,h:297}, A5:{w:148,h:210}, thermal80:{w:80,h:null}, thermal58:{w:58,h:null} }[size] || {w:148,h:210};
+}
+/* Exporte un élément affiché (facture / bon / ticket) en PDF, au format de papier configuré */
+async function exportElementAsPdf(elId, filename){
+  const el = document.getElementById(elId);
+  if(!el || typeof html2canvas === 'undefined' || !window.jspdf){
+    showToast('Export PDF indisponible — vérifiez la connexion internet','err');
+    return;
+  }
+  try{
+    const canvas = await html2canvas(el, { scale:2, backgroundColor:'#ffffff' });
+    const dims = paperDimsMm();
+    const marginMm = 6;
+    const contentWidthMm = dims.w - marginMm*2;
+    const imgHeightMm = canvas.height * contentWidthMm / canvas.width;
+    const pageHeightMm = dims.h || (imgHeightMm + marginMm*2);
+    const pdf = new jspdf.jsPDF({ unit:'mm', format:[dims.w, pageHeightMm] });
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', marginMm, marginMm, contentWidthMm, imgHeightMm);
+    pdf.save(filename);
+  } catch(e){
+    console.error(e);
+    showToast('Erreur lors de la génération du PDF','err');
+  }
+}
+
+let currentInvoiceSale = null;
+let currentInvoiceDate = null;
+function showInvoice(sale, dateOverride){
+  currentInvoiceSale = sale;
+  currentInvoiceDate = dateOverride || new Date();
+  document.getElementById('invoiceDocType').value = 'facture';
+  renderInvoiceContent();
+  openModal('invoiceModal');
+}
+function renderInvoiceContent(){
+  if(!currentInvoiceSale) return;
+  const docType = document.getElementById('invoiceDocType').value;
+  document.getElementById('invoiceContent').innerHTML = buildDocumentHtml(currentInvoiceSale, docType, currentInvoiceDate);
+}
+document.getElementById('invoiceDocType').addEventListener('change', renderInvoiceContent);
+function invoiceBlocked(sale){
+  if(sale && sale.awaitingPayment){ showToast('Facture non imprimable : commande en attente de paiement','err'); return true; }
+  return false;
+}
+document.getElementById('printInvoiceBtn').addEventListener('click', ()=>{ if(invoiceBlocked(currentInvoiceSale)) return; window.print(); });
+document.getElementById('pdfInvoiceBtn').addEventListener('click', ()=>{
+  if(!currentInvoiceSale || invoiceBlocked(currentInvoiceSale)) return;
+  const docType = document.getElementById('invoiceDocType').value;
+  exportElementAsPdf('invoiceContent', documentTitle(docType)+'-'+invoiceLabel(currentInvoiceSale, currentInvoiceSale.id)+'.pdf');
+});
+document.getElementById('printLoyaltyCardBtn').addEventListener('click', ()=> window.print());
+
+
+
+/* =====================================================================
+   COMMANDES EN ATTENTE DE PAIEMENT (achat avec préparation)
+===================================================================== */
+let settleSaleId = null, settleMethod = null;
+setOrderType('quick');
+function pendingSales(){ return sales.filter(s=> s.awaitingPayment); }
+function renderPendingStrip(){
+  const box = document.getElementById('pendingStrip');
+  if(!box) return;
+  const list = pendingSales();
+  if(!list.length){ box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = `<div class="ttl">⏳ Commandes à encaisser (${list.length})</div>` +
+    list.map(s=> `<span class="chip" data-settle="${s.id}">${escapeHtml(invoiceLabel(s, s.id))} · ${fmt(s.remaining)}${s.clientName ? ' · '+escapeHtml(s.clientName) : ''}</span>`).join('');
+  box.querySelectorAll('[data-settle]').forEach(el=> el.addEventListener('click', ()=> openSettle(el.getAttribute('data-settle'))));
+}
+function openSettle(id){
+  const s = findSale(id);
+  if(!s) return;
+  settleSaleId = id; settleMethod = null;
+  const st = ORDER_STATUSES[statusIndex(s.status || 'received')].fr;
+  document.getElementById('settleInfo').innerHTML = `<b>Commande ${escapeHtml(invoiceLabel(s, s.id))}</b> · ${escapeHtml(s.clientName || 'Client de passage')}<br><span style="color:var(--ink-soft);">Statut : ${escapeHtml(st)}</span>${s.debtRecorded ? '<br><span style="color:var(--warn);">Montant noté sur le compte client</span>' : ''}<br>Total : <b class="mono">${fmt(s.total)}</b> · Déjà payé : <span class="mono">${fmt(s.paid||0)}</span> · <b style="color:var(--warn);">Reste : <span class="mono">${fmt(s.remaining)}</span></b>`;
+  document.getElementById('settleItems').innerHTML = (s.items||[]).map(it=> `<div style="display:flex;justify-content:space-between;padding:3px 0;"><span>${it.qty}× ${escapeHtml(it.name)}</span><span class="mono">${fmt(it.price*it.qty)}</span></div>`).join('');
+  document.getElementById('settleAmount').value = s.remaining;
+  document.querySelectorAll('.settle-method').forEach(b=> b.classList.remove('selected'));
+  updateSettleChange();
+  openModal('settleModal');
+  setTimeout(()=>{ const a = document.getElementById('settleAmount'); a.focus(); a.select(); }, 50);
+}
+function updateSettleChange(){
+  const s = findSale(settleSaleId); if(!s) return;
+  const v = num(document.getElementById('settleAmount').value);
+  const el = document.getElementById('settleChange');
+  if(v > s.remaining) el.innerHTML = `<span style="color:var(--ok);">Monnaie à rendre : ${fmt(v - s.remaining)}</span>`;
+  else if(v < s.remaining) el.innerHTML = `<span style="color:var(--warn);">Il reste ${fmt(s.remaining - v)} (la facture reste bloquée)</span>`;
+  else el.innerHTML = '';
+}
+document.getElementById('settleAmount').addEventListener('input', updateSettleChange);
+document.getElementById('settleAmount').addEventListener('keydown', e=>{ if(e.key === 'Enter'){ e.preventDefault(); document.getElementById('settleConfirmBtn').click(); } });
+document.querySelectorAll('.settle-method').forEach(b=> b.addEventListener('click', ()=>{
+  settleMethod = b.getAttribute('data-method');
+  document.querySelectorAll('.settle-method').forEach(x=> x.classList.toggle('selected', x===b));
+}));
+document.getElementById('settleConfirmBtn').addEventListener('click', async ()=>{
+  if(needsDb()) return;
+  const s = findSale(settleSaleId); if(!s) return;
+  const received = num(document.getElementById('settleAmount').value);
+  if(received <= 0){ showToast('Saisissez le montant reçu','err'); return; }
+  const applied = Math.min(received, s.remaining);
+  const newPaid = (s.paid||0) + applied;
+  const newRemaining = Math.max(0, s.total - newPaid);
+  const fullyPaid = newRemaining <= 0;
+  const update = { paid: newPaid, remaining: newRemaining, awaitingPayment: !fullyPaid };
+  if(settleMethod) update.paymentMethod = settleMethod;
+  if(fullyPaid && (s.status === 'ready')) update.status = 'done'; // remise au client → retirée de l'écran
+  const btn = document.getElementById('settleConfirmBtn'); btn.disabled = true;
+  try{
+    await shopCol('sales').doc(s.id).set(update, { merge:true });
+    if(update.status === 'done'){ try{ await syncTracking({ ...s, ...update }, 'done'); }catch(te){ console.error(te); } }
+    if(s.clientId){
+      const c = clients.find(x=> x.id === s.clientId);
+      if(c){
+        const cu = {};
+        if(s.debtRecorded) cu.balance = Math.max(0, (c.balance||0) - applied); // la dette notée diminue
+        if(fullyPaid){ const pts = computePoints(s.total); if(pts > 0) cu.points = (c.points||0) + pts; }
+        if(Object.keys(cu).length) await shopCol('clients').doc(c.id).set(cu, { merge:true });
+      }
+    }
+    closeModal('settleModal');
+    const updated = { ...s, ...update };
+    const idx = sales.findIndex(x=> x.id === s.id); if(idx >= 0) sales[idx] = updated;
+    renderPendingStrip();
+    if(fullyPaid){
+      showToast('Paiement enregistré — facture prête','ok');
+      showInvoice(updated, saleDate(s) || new Date());
+    } else {
+      showToast('Paiement partiel enregistré — reste '+fmt(newRemaining),'ok');
+    }
+  } catch(e){
+    console.error(e); showToast('Erreur lors de l\'enregistrement du paiement','err');
+  } finally { btn.disabled = false; }
+});
+
+/* =====================================================================
+   SUIVI DE COMMANDE (QR code → page client)
+===================================================================== */
+const ORDER_STATUSES = [
+  { key:'received',  fr:'Commande reçue',   ar:'تم استلام الطلب' },
+  { key:'preparing', fr:'En préparation',   ar:'قيد التحضير' },
+  { key:'ready',     fr:'Prête',            ar:'الطلب جاهز' },
+  { key:'done',      fr:'Terminée / Livrée', ar:'تم التسليم' }
+];
+function statusIndex(key){ const i = ORDER_STATUSES.findIndex(s=> s.key === key); return i < 0 ? 0 : i; }
+function trackUrl(id){
+  const base = (STORE.trackBaseUrl || '').trim() || (location.origin + location.pathname);
+  return base + (base.includes('?') ? '&' : '?') + 'shop=' + encodeURIComponent(SHOP_ID) + '&track=' + encodeURIComponent(id);
+}
+function trackUrlUsable(){
+  const base = (STORE.trackBaseUrl || '').trim() || location.href;
+  return /^https?:/i.test(base);
+}
+function qrDataUrl(text){
+  try{
+    const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+    return qr.createDataURL(4, 2);
+  } catch(e){ console.error('QR', e); return ''; }
+}
+function trackingQrHtml(sale){
+  if(!sale || !sale.id || typeof qrcode === 'undefined' || !trackUrlUsable()) return '';
+  const img = qrDataUrl(trackUrl(sale.id));
+  if(!img) return '';
+  return `<div class="inv-track"><img src="${img}" alt="QR suivi"><div class="t">Scannez pour suivre votre commande<br><span style="font-family:'Cairo',sans-serif;direction:rtl;display:block;">امسح الرمز لتتبّع طلبك</span></div></div>`;
+}
+/* Écrit/met à jour le document public shops/{SHOP_ID}/tracking/{saleId} */
+function syncTracking(sale, status){
+  const ts = firebase.firestore.FieldValue.serverTimestamp();
+  const data = {
+    invoiceNumber: invoiceLabel(sale, sale.id),
+    status,
+    items: (sale.items||[]).map(i=> ({ name:i.name, qty:i.qty })),
+    storeName: STORE.name || '', storePhone: STORE.phone || '', storeAddress: STORE.address || '',
+    updatedAt: ts,
+    history: { [status]: ts }
+  };
+  if(status === 'received' || !sale.createdAt) data.createdAt = sale.createdAt || ts;
+  return shopCol('tracking').doc(sale.id).set(data, { merge:true });
+}
+async function setOrderStatus(saleId, status){
+  if(needsDb()) return;
+  const sale = sales.find(s=> s.id === saleId);
+  if(!sale) return;
+  try{
+    await shopCol('sales').doc(saleId).set({ status, statusAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true });
+    await syncTracking(sale, status);
+    showToast('Suivi mis à jour : ' + ORDER_STATUSES[statusIndex(status)].fr, 'ok');
+  } catch(e){
+    console.error(e);
+    showToast('Erreur de mise à jour du suivi','err');
+  }
+}
+document.getElementById('copyTrackBtn').addEventListener('click', async ()=>{
+  if(!currentInvoiceSale || !currentInvoiceSale.id) return;
+  if(!trackUrlUsable()){ showToast("Renseignez le lien public dans Paramètres (la page doit être en ligne)",'err'); return; }
+  const url = trackUrl(currentInvoiceSale.id);
+  try{ await navigator.clipboard.writeText(url); showToast('Lien de suivi copié','ok'); }
+  catch(e){ window.prompt('Lien de suivi :', url); }
+});
+
+/* ---------- Page publique du client ---------- */
+function tsToDate(t){ return t && t.toDate ? t.toDate() : null; }
+function fmtTrackDate(d){
+  return d ? d.toLocaleDateString('fr-FR') + ' · ' + d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : '';
+}
+function renderTrackPage(d){
+  const card = document.getElementById('trackCard');
+  if(!d){
+    card.innerHTML = `<div class="track-msg">Commande introuvable.<br>Vérifiez le QR code ou contactez le magasin.<div class="ar" style="margin-top:8px;">لم يتم العثور على الطلب. تأكد من الرمز أو تواصل مع المحل.</div></div>`;
+    return;
+  }
+  const cur = statusIndex(d.status);
+  const hist = d.history || {};
+  const isDone = ORDER_STATUSES[cur].key === 'done';
+  const steps = ORDER_STATUSES.map((s,i)=>{
+    const cls = i < cur ? 'done' : (i === cur ? (isDone ? 'done' : 'current') : '');
+    const at = fmtTrackDate(tsToDate(hist[s.key]) || (i === 0 ? tsToDate(d.createdAt) : null));
+    return `<li class="track-step ${cls}">
+      <div class="track-dot">${cls === 'done' ? '✓' : ''}</div>
+      <div class="track-txt"><div class="fr">${s.fr}</div><div class="ar">${s.ar}</div>${at && cls ? `<div class="at">${escapeHtml(at)}</div>` : ''}</div>
+    </li>`;
+  }).join('');
+  const items = (d.items||[]).map(it=> `<div class="it"><span>${escapeHtml(it.name)}</span><span class="mono">× ${it.qty}</span></div>`).join('');
+  const meta = [d.storeAddress, d.storePhone].filter(Boolean).map(escapeHtml).join(' · ');
+  card.innerHTML = `
+    <div class="track-store">
+      <div class="display">${escapeHtml(d.storeName || 'Magasin')}</div>
+      ${meta ? `<div class="meta">${meta}</div>` : ''}
+    </div>
+    <div class="track-head"><span class="lbl">Suivi de commande</span><span class="num">N° ${escapeHtml(String(d.invoiceNumber || ''))}</span></div>
+    <div class="track-live"><i></i> Mise à jour en direct · تحديث مباشر</div>
+    <div class="track-now ${isDone ? 'done' : ''}"><div class="fr">${ORDER_STATUSES[cur].fr}</div><div class="ar">${ORDER_STATUSES[cur].ar}</div></div>
+    <ul class="track-steps">${steps}</ul>
+    ${items ? `<div class="track-items"><h4>Votre commande · طلبك</h4>${items}</div>` : ''}
+    <div class="track-foot">${d.storePhone ? `Une question ? Appelez-nous : <b>${escapeHtml(d.storePhone)}</b><div class="ar">للاستفسار اتصل بنا</div>` : 'Merci de votre confiance<div class="ar">شكراً لثقتكم</div>'}</div>
+  `;
+}
+function startTrackPage(){
+  document.title = 'Suivi de commande';
+  if(!firebaseReady){
+    document.getElementById('trackCard').innerHTML = `<div class="track-msg">Service indisponible, réessayez plus tard.<div class="ar">الخدمة غير متاحة حاليًا</div></div>`;
+    return;
+  }
+  shopCol('tracking').doc(TRACK_ID).onSnapshot(snap=>{
+    renderTrackPage(snap.exists ? snap.data() : null);
+  }, err=>{
+    console.error(err);
+    document.getElementById('trackCard').innerHTML = `<div class="track-msg">Impossible de charger le suivi pour le moment.<div class="ar">تعذّر تحميل التتبع حاليًا</div></div>`;
+  });
+}
+if(TRACK_ID) startTrackPage();
+
+/* =====================================================================
+   ÉCRAN TV (affichage des commandes en magasin)
+   Utilise les ventes déjà synchronisées en temps réel : aucune règle Firestore à ajouter.
+   Ouvrez le menu « Écran TV », ou l'adresse de la caisse suivie de ?tv=1 sur le navigateur de la TV
+   (connectez-vous une fois : la session est mémorisée).
+===================================================================== */
+let tvOpen = false, tvAudio = null, tvReadySeen = null, tvClockTimer = null;
+const TV_MAX_PER_COL = 24;     // au-delà : « + n »
+const TV_WINDOW_HOURS = 18;    // seules les commandes récentes sont affichées
+function tvBeep(){
+  try{
+    tvAudio = tvAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if(tvAudio.state === 'suspended') tvAudio.resume();
+    [880, 1175].forEach((f,i)=>{
+      const o = tvAudio.createOscillator(), g = tvAudio.createGain();
+      o.frequency.value = f; o.connect(g); g.connect(tvAudio.destination);
+      const t = tvAudio.currentTime + i*0.25;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.35, t+0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+0.22);
+      o.start(t); o.stop(t+0.24);
+    });
+  } catch(e){}
+}
+function tvTick(){
+  const d = new Date();
+  document.getElementById('tvClock').textContent = d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+}
+function renderTv(){
+  document.getElementById('tvStoreName').textContent = STORE.name || '';
+  const logo = document.getElementById('tvLogo');
+  if(STORE.logo){ logo.src = STORE.logo; logo.style.display = ''; } else { logo.style.display = 'none'; }
+  const since = Date.now() - TV_WINDOW_HOURS*3600*1000;
+  const groups = { received:[], preparing:[], ready:[] };
+  sales.forEach(s=>{
+    const st = s.status || 'received';
+    if(!groups[st]) return;                 // « done » : retirée de l'écran
+    const t = s.createdAt && s.createdAt.toMillis ? s.createdAt.toMillis() : Date.now();
+    if(t < since) return;
+    groups[st].push({ s, t });
+  });
+  const readyIds = new Set(groups.ready.map(x=> x.s.id));
+  const newIds = tvReadySeen ? new Set([...readyIds].filter(id=> !tvReadySeen.has(id))) : new Set();
+  tvReadySeen = readyIds;
+  if(newIds.size) tvBeep();
+  const fill = (key, listId)=>{
+    const list = groups[key].sort((a,b)=> a.t - b.t);
+    const box = document.getElementById(listId);
+    if(!list.length){ box.innerHTML = '<div class="tv-empty">—</div>'; return; }
+    const shown = list.slice(0, TV_MAX_PER_COL);
+    box.innerHTML = shown.map(x=> `<div class="tv-card${newIds.has(x.s.id) ? ' new' : ''}">${escapeHtml(invoiceLabel(x.s, x.s.id))}</div>`).join('')
+      + (list.length > shown.length ? `<div class="tv-more">+ ${list.length - shown.length}</div>` : '');
+  };
+  fill('received','tvListReceived'); fill('preparing','tvListPreparing'); fill('ready','tvListReady');
+  if(newIds.size) setTimeout(()=> document.querySelectorAll('#tvScreen .tv-card.new').forEach(c=> c.classList.remove('new')), 6000);
+}
+function openTv(){
+  tvOpen = true; tvReadySeen = null;
+  document.getElementById('tvScreen').classList.add('active');
+  renderTv(); tvTick();
+  clearInterval(tvClockTimer); tvClockTimer = setInterval(tvTick, 15000);
+  try{ if(document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(()=>{}); } catch(e){}
+  try{ tvAudio = tvAudio || new (window.AudioContext || window.webkitAudioContext)(); tvAudio.resume(); } catch(e){}
+}
+function closeTv(){
+  tvOpen = false;
+  document.getElementById('tvScreen').classList.remove('active');
+  clearInterval(tvClockTimer);
+  try{ if(document.fullscreenElement) document.exitFullscreen(); } catch(e){}
+}
+document.getElementById('openTvBtn').addEventListener('click', openTv);
+document.getElementById('tvCloseBtn').addEventListener('click', closeTv);
+document.getElementById('tvScreen').addEventListener('click', ()=>{ try{ if(tvAudio && tvAudio.state === 'suspended') tvAudio.resume(); } catch(e){} });
+document.addEventListener('keydown', e=>{ if(e.key === 'Escape' && tvOpen) closeTv(); });
+
+/* =====================================================================
+   CLIENTS
+===================================================================== */
+/* Bouton "Valeur des points" — permet de définir combien de DA vaut 1 point de fidélité (utilisé en caisse) */
+document.getElementById('pointsValueBtn').addEventListener('click', ()=>{
+  document.getElementById('pv_pointValue').value = STORE.pointValue || 100;
+  openModal('pointsValueModal');
+});
+document.getElementById('savePointsValueBtn').addEventListener('click', ()=>{
+  if(needsDb()) return;
+  const pointValue = num(document.getElementById('pv_pointValue').value);
+  if(pointValue <= 0){ showToast('Entrez une valeur supérieure à 0','err'); return; }
+  shopCol('meta').doc('store').set({ pointValue }, { merge:true })
+    .then(()=>{ showToast('Valeur des points enregistrée','ok'); closeModal('pointsValueModal'); })
+    .catch(()=> showToast("Erreur d'enregistrement",'err'));
+});
+
+function renderClientsTable(){
+  const body = document.getElementById('clientsTableBody');
+  const f = (document.getElementById('clientSearchTable').value||'').toLowerCase();
+  const list = clients.filter(c=> !f || (c.name||'').toLowerCase().includes(f) || (c.phone||'').includes(f) || (c.code||'').toLowerCase().includes(f));
+  body.innerHTML = '';
+  document.getElementById('clientsEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(c=>{
+    const bal = c.balance || 0;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="mono">${c.code}</td>
+      <td>${escapeHtml(c.name||'')}</td>
+      <td class="mono">${escapeHtml(c.phone||'—')}</td>
+      <td>${bal > 0 ? '<span class="pill warn">Doit '+fmt(bal)+'</span>' : (bal < 0 ? '<span class="pill ok">Avoir '+fmt(-bal)+'</span>' : '<span class="pill ok">À jour</span>')}</td>
+      <td class="mono">${c.points||0} pts</td>
+      <td><div class="row-actions">
+        <div class="icon-btn" data-hist="${c.id}" title="Factures">🧾</div>
+        ${bal > 0 ? '<button class="btn btn-sm btn-primary" data-pay="'+c.id+'">Paiement</button>' : ''}
+        <div class="icon-btn" data-loyalty="${c.id}" title="${c.loyaltyCard ? 'Désactiver la carte de fidélité' : 'Activer la carte de fidélité'}" style="${c.loyaltyCard ? 'background:var(--ok-bg);color:var(--ok);' : ''}">${c.loyaltyCard ? '★' : '☆'}</div>
+        ${c.loyaltyCard ? '<div class="icon-btn" data-printcard="'+c.id+'" title="Imprimer la carte">🖨️</div>' : ''}
+        <div class="icon-btn" data-edit="${c.id}">✎</div>
+        <div class="icon-btn" data-del="${c.id}">✕</div>
+      </div></td>
+    `;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll('[data-hist]').forEach(el=> el.addEventListener('click', ()=> openClientHistory(el.getAttribute('data-hist'))));
+  body.querySelectorAll('[data-pay]').forEach(el=> el.addEventListener('click', ()=> openPaymentModal(el.getAttribute('data-pay'))));
+  body.querySelectorAll('[data-loyalty]').forEach(el=> el.addEventListener('click', ()=> toggleLoyaltyCard(el.getAttribute('data-loyalty'))));
+  body.querySelectorAll('[data-printcard]').forEach(el=> el.addEventListener('click', ()=> printLoyaltyCard(el.getAttribute('data-printcard'))));
+  body.querySelectorAll('[data-edit]').forEach(el=> el.addEventListener('click', ()=> editClient(el.getAttribute('data-edit'))));
+  body.querySelectorAll('[data-del]').forEach(el=> el.addEventListener('click', ()=> deleteClient(el.getAttribute('data-del'))));
+}
+
+function toggleLoyaltyCard(id){
+  if(needsDb()) return;
+  const c = clients.find(x=> x.id===id);
+  if(!c) return;
+  const next = !c.loyaltyCard;
+  shopCol('clients').doc(id).set({ loyaltyCard: next }, { merge:true })
+    .then(()=> showToast(next ? 'Carte de fidélité activée' : 'Carte de fidélité désactivée','ok'));
+}
+
+function printLoyaltyCard(id){
+  const c = clients.find(x=> x.id===id);
+  if(!c) return;
+  const ean = c.ean || genClientEAN(c.code);
+  const points = c.points || 0;
+  const content = document.getElementById('loyaltyCardContent');
+  content.innerHTML = `
+    <div class="loyalty-card">
+      <div class="lc-top">
+        ${STORE.logo ? `<img class="lc-logo" src="${STORE.logo}" alt="logo">` : ''}
+        <div class="lc-brand">${STORE.name}</div>
+      </div>
+      <div class="lc-title">Carte de fidélité</div>
+      <div class="lc-name">${escapeHtml(c.name||'')}</div>
+      <div class="lc-code">${c.code}</div>
+      <div class="lc-points"><span class="lbl">Points cumulés</span><span class="v">${points} pts</span></div>
+      <div class="lc-barcode"><svg id="loyaltyBarcodeSvg"></svg></div>
+      <div class="lc-foot">${escapeHtml(STORE.address)} · ${STORE.phone}</div>
+    </div>
+  `;
+  openModal('loyaltyCardModal');
+  try{
+    JsBarcode('#loyaltyBarcodeSvg', ean, { format:'EAN13', width:1.6, height:46, fontSize:11, margin:0, background:'#ffffff', text: c.code });
+  }catch(e){ console.error('Erreur génération code-barres', e); }
+}
+document.getElementById('clientSearchTable').addEventListener('input', renderClientsTable);
+
+/* Historique des achats / factures du client */
+function openClientHistory(clientId){
+  const c = clients.find(x=> x.id === clientId);
+  if(!c) return;
+  const bal = c.balance || 0;
+  document.getElementById('clientHistoryTitle').textContent = 'Factures — ' + c.name;
+  document.getElementById('clientHistoryInfo').innerHTML = `
+    <span class="mono">${c.code}</span> · ${escapeHtml(c.phone||'—')} ·
+    ${bal > 0 ? '<span class="pill warn">Doit '+fmt(bal)+'</span>' : (bal < 0 ? '<span class="pill ok">Avoir '+fmt(-bal)+'</span>' : '<span class="pill ok">À jour</span>')}
+  `;
+  const clientSales = sales.filter(s=> s.clientId === clientId).sort((a,b)=>{
+    const ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+    const tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+    return tb - ta;
+  });
+  const list = document.getElementById('clientHistoryList');
+  list.innerHTML = '';
+  if(!clientSales.length){
+    list.innerHTML = '<div class="empty-state">Aucun achat enregistré pour ce client.</div>';
+  } else {
+    clientSales.forEach(s=>{
+      const d = s.createdAt && s.createdAt.toDate ? s.createdAt.toDate() : new Date();
+      const itemsSummary = (s.items||[]).map(it=> it.qty+'× '+it.name).join(', ');
+      const row = document.createElement('div');
+      row.className = 'tline';
+      row.style.cursor = 'pointer';
+      row.innerHTML = `
+        <div class="desc">
+          <div class="n">${d.toLocaleDateString('fr-FR')} <span class="mono" style="font-size:11px;color:var(--ink-soft);">${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span> <span class="mono" style="font-size:11px;color:var(--ink-soft);">#${escapeHtml(invoiceLabel(s, s.id))}</span></div>
+          <div class="q">${escapeHtml(itemsSummary)}</div>
+        </div>
+        <div class="amt">
+          ${fmt(s.total)}
+          ${s.remaining > 0 ? '<div class="pill warn" style="margin-top:4px;">Reste '+fmt(s.remaining)+'</div>' : ''}
+        </div>
+      `;
+      row.addEventListener('click', ()=> showInvoice(s, d));
+      list.appendChild(row);
+    });
+  }
+  openModal('clientHistoryModal');
+}
+
+
+let editingClientId = null;
+document.getElementById('addClientBtn').addEventListener('click', ()=>{
+  editingClientId = null;
+  document.getElementById('clientModalTitle').textContent = 'Nouveau client';
+  ['cf_name','cf_phone','cf_balance'].forEach(id=> document.getElementById(id).value='');
+  openModal('clientModal');
+});
+function editClient(id){
+  const c = clients.find(x=> x.id===id);
+  if(!c) return;
+  editingClientId = id;
+  document.getElementById('clientModalTitle').textContent = 'Modifier le client';
+  document.getElementById('cf_name').value = c.name||'';
+  document.getElementById('cf_phone').value = c.phone||'';
+  document.getElementById('cf_balance').value = c.balance||0;
+  openModal('clientModal');
+}
+function deleteClient(id){
+  if(needsDb()) return;
+  if(!confirm('Supprimer ce client ?')) return;
+  shopCol('clients').doc(id).delete().then(()=> showToast('Client supprimé','ok'));
+}
+document.getElementById('saveClientBtn').addEventListener('click', ()=>{
+  if(needsDb()) return;
+  const name = document.getElementById('cf_name').value.trim();
+  if(!name){ showToast('Le nom est requis','err'); return; }
+  const data = {
+    name,
+    phone: document.getElementById('cf_phone').value.trim(),
+    balance: num(document.getElementById('cf_balance').value)
+  };
+  if(editingClientId){
+    shopCol('clients').doc(editingClientId).set(data,{merge:true}).then(()=>{ showToast('Client enregistré','ok'); closeModal('clientModal'); });
+  } else {
+    data.code = genClientCode();
+    data.ean = genClientEAN(data.code);
+    data.points = 0;
+    shopCol('clients').add(data).then(()=>{ showToast('Client créé — code '+data.code,'ok'); closeModal('clientModal'); });
+  }
+});
+
+let payingClientId = null;
+let selectedInvoiceId = null;
+function openPaymentModal(id){
+  const c = clients.find(x=> x.id===id);
+  if(!c) return;
+  payingClientId = id;
+  selectedInvoiceId = null;
+  document.getElementById('paymentClientInfo').innerHTML = `${escapeHtml(c.name)} (${c.code}) doit actuellement <b>${fmt(c.balance||0)}</b>`;
+  document.getElementById('pay_amount').value = '';
+
+  const unpaid = sales.filter(s=> s.clientId === id && (s.remaining||0) > 0).sort((a,b)=>{
+    const ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+    const tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+    return ta - tb; // plus ancienne facture en premier
+  });
+  const box = document.getElementById('unpaidInvoiceList');
+  box.innerHTML = '';
+  if(!unpaid.length){
+    box.innerHTML = '<div class="empty-state" style="padding:16px;">Aucune facture impayée trouvée pour ce client.</div>';
+  } else {
+    unpaid.forEach((s, idx)=>{
+      const d = s.createdAt && s.createdAt.toDate ? s.createdAt.toDate() : null;
+      const itemsSummary = (s.items||[]).map(it=> it.qty+'× '+it.name).join(', ');
+      const row = document.createElement('label');
+      row.className = 'inv-pick-item';
+      row.innerHTML = `
+        <input type="radio" name="invoicePick" value="${s.id}" ${idx===0?'checked':''}>
+        <div class="ipi-main">
+          <div>${d ? d.toLocaleDateString('fr-FR') : '—'} — ${escapeHtml(itemsSummary)}</div>
+          <div class="d">Total ${fmt(s.total)} · Payé ${fmt(s.paid||0)}</div>
+        </div>
+        <div class="ipi-rem">${fmt(s.remaining)}</div>
+      `;
+      box.appendChild(row);
+    });
+    // sélection par défaut = plus ancienne facture
+    selectedInvoiceId = unpaid[0].id;
+    document.getElementById('pay_amount').value = unpaid[0].remaining;
+    box.querySelectorAll('.inv-pick-item').forEach(el=> el.classList.toggle('selected', el.querySelector('input').value === selectedInvoiceId));
+    box.querySelectorAll('input[name="invoicePick"]').forEach(input=>{
+      input.addEventListener('change', ()=>{
+        selectedInvoiceId = input.value;
+        const s = unpaid.find(x=> x.id === selectedInvoiceId);
+        document.getElementById('pay_amount').value = s ? s.remaining : '';
+        box.querySelectorAll('.inv-pick-item').forEach(el=> el.classList.toggle('selected', el.querySelector('input').value === selectedInvoiceId));
+      });
+    });
+  }
+  openModal('paymentModal');
+}
+document.getElementById('savePaymentBtn').addEventListener('click', async ()=>{
+  if(needsDb()) return;
+  const c = clients.find(x=> x.id===payingClientId);
+  if(!c) return;
+  if(!selectedInvoiceId){ showToast('Sélectionnez une facture à payer','err'); return; }
+  const sale = sales.find(x=> x.id === selectedInvoiceId);
+  if(!sale){ showToast('Facture introuvable','err'); return; }
+  let amount = num(document.getElementById('pay_amount').value);
+  if(amount <= 0){ showToast('Montant invalide','err'); return; }
+  if(amount > (sale.remaining||0)) amount = sale.remaining; // ne pas dépasser le reste de cette facture
+
+  const newRemaining = Math.max(0, (sale.remaining||0) - amount);
+  const newPaid = (sale.paid||0) + amount;
+  const salePatch = { remaining: newRemaining, paid: newPaid };
+  const wasAwaiting = !!sale.awaitingPayment;
+  if(wasAwaiting && newRemaining <= 0){
+    salePatch.awaitingPayment = false;
+    if(sale.status === 'ready') salePatch.status = 'done';
+  }
+  await shopCol('sales').doc(sale.id).set(salePatch, { merge:true });
+
+  const newBalance = Math.max(0, (c.balance||0) - amount);
+  const clientPatch = { balance: newBalance };
+  if(wasAwaiting && newRemaining <= 0){ const pts = computePoints(sale.total); if(pts > 0) clientPatch.points = (c.points||0) + pts; }
+  await shopCol('clients').doc(c.id).set(clientPatch, { merge:true });
+  if(salePatch.status === 'done'){ try{ await syncTracking({ ...sale, ...salePatch }, 'done'); }catch(te){ console.error(te); } }
+
+  showToast('Paiement enregistré sur la facture','ok');
+  closeModal('paymentModal');
+});
+
+/* =====================================================================
+   FACTURES — recherche globale + retours
+===================================================================== */
+function saleDate(s){ return s.createdAt && s.createdAt.toDate ? s.createdAt.toDate() : null; }
+
+function renderInvoicesTable(){
+  const body = document.getElementById('invoicesTableBody');
+  const f = (document.getElementById('invoiceSearch').value||'').trim().toLowerCase();
+  let list = sales.slice().sort((a,b)=>{
+    const ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+    const tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+    const da = (a.status === 'done') ? 1 : 0, dbb = (b.status === 'done') ? 1 : 0;
+    if(da !== dbb) return da - dbb;   // commandes non terminées en haut, terminées/livrées en bas
+    return tb - ta;                   // puis les plus récentes d'abord
+  });
+  const codeM = f.match(/^f\s*(\d+)$/) || f.match(/^(\d{6,7})$/);
+  if(codeM){
+    const sel = findSaleByCode(codeM[1]);
+    list = list.filter(s=> sel && s.id === sel.id);
+  } else if(f){
+    list = list.filter(s=>{
+      const cname = (s.clientName || 'client de passage').toLowerCase();
+      const invNum = (invoiceLabel(s, s.id) + ' ' + (s.invoiceNumber || '') + ' ' + (s.id || '')).toLowerCase();
+      return cname.includes(f) || (s.id||'').toLowerCase().includes(f) || (s.dateKey||'').includes(f) || invNum.includes(f);
+    });
+  }
+  list = list.slice(0,200);
+  body.innerHTML = '';
+  document.getElementById('invoicesEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(s=>{
+    const d = saleDate(s);
+    const itemsSummary = (s.items||[]).map(it=> it.qty+'× '+it.name).join(', ');
+    const tr = document.createElement('tr');
+    tr.style.cursor = 'pointer';
+    if(s.status === 'done') tr.style.opacity = '.6';
+    tr.innerHTML = `
+      <td class="mono">${escapeHtml(invoiceLabel(s, s.id))}</td>
+      <td class="mono">${d ? d.toLocaleDateString('fr-FR')+' '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : '—'}</td>
+      <td>${escapeHtml(s.clientName || 'Client de passage')}</td>
+      <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(itemsSummary)}</td>
+      <td class="mono">${fmt(s.total)}</td>
+      <td>${s.awaitingPayment ? '<span class="pill warn">⏳ À encaisser '+fmt(s.remaining)+'</span>' : ((s.remaining||0) > 0 ? '<span class="pill warn">Reste '+fmt(s.remaining)+'</span>' : '<span class="pill ok">Payée</span>')}</td>
+      <td><select class="status-sel s-${s.status || 'received'}" data-status="${s.id}" title="Statut visible par le client (QR)">${ORDER_STATUSES.map(o=> `<option value="${o.key}" ${(s.status || 'received') === o.key ? 'selected' : ''}>${o.fr}</option>`).join('')}</select></td>
+      <td><div class="icon-btn" data-open="${s.id}">👁️</div></td>
+    `;
+    const sel = tr.querySelector('[data-status]');
+    sel.addEventListener('click', e=> e.stopPropagation());
+    sel.addEventListener('change', ()=>{ sel.className = 'status-sel s-' + sel.value; setOrderStatus(s.id, sel.value); });
+    tr.querySelector('[data-open]').addEventListener('click', ()=> openReturnInvoice(s.id));
+    body.appendChild(tr);
+  });
+}
+document.getElementById('invoiceSearch').addEventListener('input', renderInvoicesTable);
+document.getElementById('invoiceSearch').addEventListener('keydown', (e)=>{
+  if(e.key !== 'Enter') return;
+  const m = e.target.value.trim().match(/^F?\s*(\d+)$/i);
+  if(m){ openInvoiceByCode(m[1]); e.target.value = ''; renderInvoicesTable(); }
+});
+
+let returnInvoiceId = null;
+let returnInvoiceItems = [];
+function openReturnInvoice(id){
+  const s = findSale(id);
+  if(!s) return;
+  if(s.awaitingPayment){ openSettle(id); return; }
+  returnInvoiceId = id;
+  returnInvoiceItems = (s.items||[]).map(it=> ({...it}));
+  document.getElementById('returnDocType').value = 'facture';
+  document.getElementById('saveReturnBtn').style.display = '';
+  document.getElementById('returnHint').style.display = '';
+  renderReturnInvoice(s);
+  openModal('returnInvoiceModal');
+}
+function renderReturnInvoice(s){
+  const d = saleDate(s) || new Date();
+  const content = document.getElementById('returnInvoiceContent');
+  const rows = returnInvoiceItems.map((it, idx)=> `
+    <tr>
+      <td>${escapeHtml(it.name)}<br><span class="mono" style="font-size:10.5px;color:var(--ink-soft);">${fmt(it.price)} / unité</span></td>
+      <td style="text-align:center;">
+        <div class="qty-ctrl" style="justify-content:center;">
+          <button type="button" data-ridec="${idx}">−</button>
+          <span class="qv">${it.qty}</span>
+          <button type="button" data-riinc="${idx}">+</button>
+        </div>
+      </td>
+      <td class="mono" style="text-align:right;">${fmt(it.price*it.qty)}</td>
+    </tr>
+  `).join('');
+  const newTotal = returnInvoiceItems.reduce((sum,it)=> sum + it.price*it.qty, 0);
+  content.innerHTML = `
+    <div class="inv-store">
+      ${STORE.logo ? `<img src="${STORE.logo}" alt="logo" style="max-width:80px;max-height:80px;display:block;margin:0 auto 6px;">` : ''}
+      <div class="display">${STORE.name}</div>
+      <div class="meta">${escapeHtml(STORE.address)}</div>
+      <div class="meta">${STORE.phone} · ${STORE.social}</div>
+    </div>
+    <div class="inv-meta"><span>${d.toLocaleDateString('fr-FR')} ${d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</span><span>Facture N° ${escapeHtml(invoiceLabel(s, s.id))}</span></div>
+    <div class="inv-meta" style="margin-top:-6px;"><span>Client : ${s.clientName ? escapeHtml(s.clientName) : 'Client de passage'}</span><span></span></div>
+    <table class="inv-table"><thead><tr><th>Article</th><th style="text-align:center;">Qté</th><th style="text-align:right;">Montant</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="inv-totals">
+      <div class="trow"><span>Payé initialement</span><span class="mono">${fmt(s.paid)}</span></div>
+      <div class="trow grand"><span>NOUVEAU TOTAL</span><span class="mono">${fmt(newTotal)}</span></div>
+    </div>
+    ${invoiceCodeHtml(s)}
+    <div class="inv-foot">Merci de votre confiance</div>
+  `;
+  content.querySelectorAll('[data-riinc]').forEach(el=> el.addEventListener('click', ()=>{
+    const i = parseInt(el.getAttribute('data-riinc')); returnInvoiceItems[i].qty += 1; renderReturnInvoice(s);
+  }));
+  content.querySelectorAll('[data-ridec]').forEach(el=> el.addEventListener('click', ()=>{
+    const i = parseInt(el.getAttribute('data-ridec'));
+    returnInvoiceItems[i].qty = Math.max(0, returnInvoiceItems[i].qty - 1);
+    renderReturnInvoice(s);
+  }));
+}
+/* Bascule entre facture éditable (retour) et les autres documents imprimables en lecture seule */
+document.getElementById('returnDocType').addEventListener('change', ()=>{
+  const docType = document.getElementById('returnDocType').value;
+  const s = findSale(returnInvoiceId);
+  if(!s) return;
+  const isFacture = docType === 'facture';
+  document.getElementById('saveReturnBtn').style.display = isFacture ? '' : 'none';
+  document.getElementById('returnHint').style.display = isFacture ? '' : 'none';
+  if(isFacture){
+    renderReturnInvoice(s);
+  } else {
+    const snapshotItems = returnInvoiceItems.filter(it=> it.qty > 0);
+    const snapshot = { ...s, items: snapshotItems, total: snapshotItems.reduce((sum,it)=> sum + it.price*it.qty, 0) };
+    document.getElementById('returnInvoiceContent').innerHTML = buildDocumentHtml(snapshot, docType, saleDate(s) || new Date());
+  }
+});
+document.getElementById('printReturnBtn').addEventListener('click', ()=>{ if(invoiceBlocked(findSale(returnInvoiceId))) return; window.print(); });
+document.getElementById('pdfReturnBtn').addEventListener('click', ()=>{
+  const s = findSale(returnInvoiceId);
+  if(!s) return;
+  const docType = document.getElementById('returnDocType').value;
+  exportElementAsPdf('returnInvoiceContent', documentTitle(docType)+'-'+invoiceLabel(s, s.id)+'.pdf');
+});
+document.getElementById('saveReturnBtn').addEventListener('click', async ()=>{
+  if(needsDb()) return;
+  const s = findSale(returnInvoiceId);
+  if(!s) return;
+  const cleanedItems = returnInvoiceItems.filter(it=> it.qty > 0);
+  const newTotal = cleanedItems.reduce((sum,it)=> sum + it.price*it.qty, 0);
+  const newRemaining = Math.max(0, newTotal - (s.paid||0));
+
+  // Restock the returned quantities (difference between original and new qty)
+  const batch = db.batch();
+  (s.items||[]).forEach(orig=>{
+    if(String(orig.id).startsWith('manual-')) return;
+    const updated = cleanedItems.find(it=> it.id === orig.id);
+    const newQty = updated ? updated.qty : 0;
+    const diff = orig.qty - newQty; // quantité retournée
+    if(diff > 0){
+      const prod = products.find(p=> p.id === orig.id);
+      if(prod && prod.stock !== undefined){
+        batch.set(shopCol('products').doc(orig.id), { stock: (prod.stock||0) + diff }, { merge:true });
+      }
+    }
+  });
+  batch.set(shopCol('sales').doc(s.id), { items: cleanedItems, total: newTotal, remaining: newRemaining }, { merge:true });
+
+  // Adjust client balance and loyalty points if applicable
+  if(s.clientId){
+    const c = clients.find(x=> x.id === s.clientId);
+    if(c){
+      const oldRemaining = s.remaining || 0;
+      const balanceDiff = newRemaining - oldRemaining; // négatif si le retour réduit la dette
+      const newBalance = Math.max(0, (c.balance||0) + balanceDiff);
+      const pointsDiff = computePoints(newTotal) - computePoints(s.total||0); // négatif si le retour réduit le total
+      const newPoints = Math.max(0, (c.points||0) + pointsDiff);
+      batch.set(shopCol('clients').doc(c.id), { balance: newBalance, points: newPoints }, { merge:true });
+    }
+  }
+
+  try{
+    await batch.commit();
+    showToast('Facture mise à jour','ok');
+    closeModal('returnInvoiceModal');
+    delete remoteSales[s.id];
+  } catch(e){
+    console.error(e);
+    showToast("Erreur lors de l'enregistrement",'err');
+  }
+});
+
+/* =====================================================================
+   STATISTIQUES
+===================================================================== */
+function renderStats(){
+  const now = new Date();
+  const picker = document.getElementById('statDatePicker');
+  if(!picker.value) picker.value = todayKey(now);
+  const selectedK = picker.value || todayKey(now);
+  const isToday = selectedK === todayKey(now);
+  const monthPrefix = selectedK.slice(0,7);
+
+  const daySales = sales.filter(s=> s.dateKey === selectedK);
+  const monthSales = sales.filter(s=> (s.dateKey||'').startsWith(monthPrefix));
+  const dayTotal = daySales.reduce((s,x)=> s + (x.total||0), 0);
+  const monthTotal = monthSales.reduce((s,x)=> s + (x.total||0), 0);
+  const totalDebt = clients.reduce((s,c)=> s + Math.max(0,c.balance||0), 0);
+
+  document.getElementById('statDayLabel').textContent = isToday ? "Ventes aujourd'hui" : 'Ventes du '+new Date(selectedK).toLocaleDateString('fr-FR');
+  document.getElementById('statDayCountLabel').textContent = isToday ? "Tickets aujourd'hui" : 'Tickets ce jour-là';
+  document.getElementById('statToday').textContent = fmt(dayTotal);
+  document.getElementById('statMonth').textContent = fmt(monthTotal);
+  document.getElementById('statCountToday').textContent = daySales.length;
+  document.getElementById('statDebt').textContent = fmt(totalDebt);
+
+  // Top products over last 30 days
+  const cutoff = new Date(now.getTime() - 30*24*3600*1000);
+  const tally = {};
+  sales.forEach(s=>{
+    if(!s.dateKey) return;
+    if(new Date(s.dateKey) < cutoff) return;
+    (s.items||[]).forEach(it=>{
+      tally[it.name] = (tally[it.name]||0) + it.qty;
+    });
+  });
+  const arr = Object.entries(tally).sort((a,b)=> b[1]-a[1]).slice(0,8);
+  const maxVal = arr.length ? arr[0][1] : 0;
+  const bars = document.getElementById('topProductsBars');
+  bars.innerHTML = '';
+  document.getElementById('statsEmpty').style.display = arr.length ? 'none' : 'block';
+  arr.forEach(([name, qty])=>{
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML = `<div class="nm">${escapeHtml(name)}</div><div class="bar-track"><div class="bar-fill" style="width:${maxVal? (qty/maxVal*100):0}%"></div></div><div class="bar-val">${qty} vendus</div>`;
+    bars.appendChild(row);
+  });
+}
+
+document.getElementById('statDateBtn').addEventListener('click', renderStats);
+document.getElementById('statDatePicker').addEventListener('change', renderStats);
+
+document.getElementById('printMonthStatsBtn').addEventListener('click', ()=>{
+  const picker = document.getElementById('statDatePicker');
+  const selectedK = picker.value || todayKey();
+  const monthPrefix = selectedK.slice(0,7);
+  const monthSales = sales.filter(s=> (s.dateKey||'').startsWith(monthPrefix)).sort((a,b)=>{
+    const ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+    const tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+    return ta - tb;
+  });
+  const monthTotal = monthSales.reduce((s,x)=> s + (x.total||0), 0);
+  const [y,m] = monthPrefix.split('-');
+  const monthLabel = new Date(y, m-1, 1).toLocaleDateString('fr-FR', {month:'long', year:'numeric'});
+
+  const rows = monthSales.map(s=>{
+    const d = saleDate(s);
+    return `<tr>
+      <td>${d ? d.toLocaleDateString('fr-FR') : '—'}</td>
+      <td>${escapeHtml(s.clientName || 'Client de passage')}</td>
+      <td style="text-align:right;">${fmt(s.total)}</td>
+    </tr>`;
+  }).join('');
+
+  const area = document.getElementById('statsPrintArea');
+  area.innerHTML = `
+    <div class="inv-store">
+      ${STORE.logo ? `<img src="${STORE.logo}" alt="logo" style="max-width:80px;max-height:80px;display:block;margin:0 auto 6px;">` : ''}
+      <div class="display">${STORE.name}</div>
+      <div class="meta">${escapeHtml(STORE.address)}</div>
+    </div>
+    <h2 style="text-align:center;text-transform:capitalize;">Rapport des ventes — ${monthLabel}</h2>
+    <table class="inv-table" style="width:100%;">
+      <thead><tr><th>Date</th><th>Client</th><th style="text-align:right;">Total</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="inv-totals">
+      <div class="trow"><span>Nombre de ventes</span><span class="mono">${monthSales.length}</span></div>
+      <div class="trow grand"><span>TOTAL DU MOIS</span><span class="mono">${fmt(monthTotal)}</span></div>
+    </div>
+  `;
+  area.classList.add('printing');
+  window.print();
+  setTimeout(()=> area.classList.remove('printing'), 500);
+});
+
+/* Global click to hide client dropdown */
+document.addEventListener('click', (e)=>{
+  if(!e.target.closest('.client-search-wrap')){
+    document.getElementById('clientDD').style.display = 'none';
+  }
+});
+</script>
+
+<div class="overlay" id="pairModal">
+  <div class="modal" style="width:380px;">
+    <div class="modal-head"><h3>Lier un téléphone · ربط الهاتف</h3><span class="close" data-close="pairModal">&times;</span></div>
+    <div class="modal-body" style="text-align:center;">
+      <img id="pairQr" alt="QR">
+      <div style="font-size:13px;">Scannez ce QR avec l'appareil photo du téléphone, puis appuyez sur « Démarrer ».<br><span style="font-family:'Cairo',sans-serif;direction:rtl;display:block;">امسح هذا الرمز بكاميرا الهاتف ثم اضغط «ابدأ». لا حاجة لتسجيل الدخول.</span></div>
+      <div id="pairState" style="margin:10px 0;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--ink-soft);">En attente…</div>
+      <button class="btn btn-steel" id="pairReset" type="button">Nouveau code (délier) · إلغاء الربط</button>
+    </div>
+  </div>
+</div>
+<div id="camOverlay">
+  <div class="cam-top"><span>📷 Scanner · مسح الكود</span><button class="btn btn-steel" id="camClose">✕ Fermer · إغلاق</button></div>
+  <div id="camReader"></div>
+  <div id="camLast"></div>
+  </div>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+/* Téléphone = lecteur de codes SANS connexion : QR de liaison → page scanner → Firestore → caisse du PC */
+(function(){
+  function beep(){
+    try{ const c = new (window.AudioContext||window.webkitAudioContext)(), o = c.createOscillator(); o.frequency.value = 1000; o.connect(c.destination); o.start(); setTimeout(()=>{ o.stop(); c.close(); }, 110); }catch(e){}
+    if(navigator.vibrate) navigator.vibrate(60);
+  }
+  async function startCamera(elId, onCode){
+    const F = Html5QrcodeSupportedFormats;
+    const q = new Html5Qrcode(elId, { formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.CODE_128,F.CODE_39,F.QR_CODE], useBarCodeDetectorIfSupported:true });
+    await q.start({ facingMode:'environment' }, { fps:12, qrbox:{ width:280, height:160 } }, onCode, ()=>{});
+    return q;
+  }
+  let lastCode = '', lastTime = 0;
+  function dup(text){ const now = Date.now(); if(text === lastCode && now - lastTime < 1800) return true; lastCode = text; lastTime = now; return false; }
+
+  /* ===== MODE TÉLÉPHONE (page ?scan=JETON) : seulement scanner et envoyer ===== */
+  if(SCAN_TOKEN){
+    const st = document.getElementById('sStatus'), log = document.getElementById('sLog');
+    document.getElementById('sStart').addEventListener('click', async ()=>{
+      if(typeof Html5Qrcode === 'undefined'){ st.textContent = 'Module caméra non chargé (internet ?)'; return; }
+      try{
+        await startCamera('sReader', text=>{
+          if(dup(text)) return;
+          beep();
+          shopCol('scanRelay').doc(SCAN_TOKEN).set({ code:text, n:Date.now()+Math.random() })
+            .then(()=>{ st.textContent = '✓ Envoyé à la caisse · أُرسل'; const li = document.createElement('li'); li.textContent = text; log.prepend(li); while(log.children.length > 6) log.lastChild.remove(); })
+            .catch(()=>{ st.textContent = '✗ Échec de l\'envoi · فشل الإرسال'; });
+        });
+        document.getElementById('sStart').style.display = 'none';
+        st.textContent = 'Visez un code-barres · وجّه الكاميرا';
+        try{ if(navigator.wakeLock) await navigator.wakeLock.request('screen'); }catch(e){}
+      }catch(e){ console.error(e); st.textContent = 'Caméra inaccessible : autorisez-la (HTTPS requis)'; }
+    });
+    return;
+  }
+
+  /* ===== PC / caisse ===== */
+  const ov = document.getElementById('camOverlay');
+  let qr = null;
+  function feedScan(code){
+    scanInput.value = code;
+    scanInput.dispatchEvent(new Event('input', {bubbles:true}));
+    if(scanInput.value) scanInput.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+    scanInput.value = ''; renderSearchResults(''); renderProductGrid('');
+  }
+  /* Caméra directe (bouton 📷) */
+  async function openCam(){
+    if(typeof Html5Qrcode === 'undefined'){ showToast('Module caméra non chargé (connexion internet ?)','err'); return; }
+    ov.classList.add('active');
+    try{
+      qr = await startCamera('camReader', text=>{ if(dup(text)) return; beep(); document.getElementById('camLast').textContent = '✓ ' + text; feedScan(text); });
+    }catch(e){
+      console.error(e); ov.classList.remove('active');
+      showToast('Caméra inaccessible : autorisez-la (le site doit être en HTTPS)','err');
+    }
+  }
+  async function closeCam(){ ov.classList.remove('active'); try{ if(qr){ await qr.stop(); qr.clear(); } }catch(e){} qr = null; }
+  document.getElementById('camScanBtn').addEventListener('click', openCam);
+  document.getElementById('camClose').addEventListener('click', closeCam);
+
+  /* Liaison téléphone : jeton aléatoire gardé sur ce PC, écouté en continu */
+  const tokKey = ()=> 'kayan_scan_token_' + SHOP_ID;
+  let unsub = null, curTok = null;
+  function getTok(create){
+    let t = null;
+    try{ t = localStorage.getItem(tokKey()); }catch(e){}
+    if(!t && create){
+      t = Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=> b.toString(36).padStart(2,'0')).join('').slice(0,16);
+      try{ localStorage.setItem(tokKey(), t); }catch(e){}
+    }
+    return t;
+  }
+  function listen(){
+    const t = getTok(false);
+    if(!t || !firebaseReady || (unsub && curTok === t)) return;
+    if(unsub){ unsub(); unsub = null; }
+    curTok = t;
+    let first = true, lastN = null;
+    unsub = shopCol('scanRelay').doc(t).onSnapshot(snap=>{
+      const d = snap.data();
+      if(first){ first = false; lastN = d && d.n; return; }   // ignore l'ancien scan
+      if(!d || d.n === lastN) return;
+      lastN = d.n; beep(); feedScan(String(d.code));
+      const ps = document.getElementById('pairState'); if(ps) ps.textContent = '✓ Dernier scan reçu : ' + d.code;
+    }, e=> console.error('Relais scan', e));
+  }
+  function showPair(){
+    const t = getTok(true);
+    const base = (STORE.trackBaseUrl || '').trim() || (location.origin + location.pathname);
+    const url = base + (base.includes('?') ? '&' : '?') + 'shop=' + encodeURIComponent(SHOP_ID) + '&scan=' + encodeURIComponent(t);
+    try{ const q = qrcode(0,'M'); q.addData(url); q.make(); document.getElementById('pairQr').src = q.createDataURL(6,2); }catch(e){ console.error(e); }
+    if(!/^https?:/i.test(url)) document.getElementById('pairState').textContent = '⚠ Ouvrez le site via son adresse https:// (pas un fichier local)';
+    else document.getElementById('pairState').textContent = 'En attente du téléphone…';
+    listen();
+    openModal('pairModal');
+  }
+  document.getElementById('pairBtn').addEventListener('click', showPair);
+  document.getElementById('pairReset').addEventListener('click', ()=>{
+    try{ localStorage.removeItem(tokKey()); }catch(e){}
+    if(unsub){ unsub(); unsub = null; } curTok = null;
+    showPair();
+  });
+  setTimeout(listen, 2500); // reprend l'écoute si un téléphone a déjà été lié
+})();
+</script>
+</body>
+</html>
